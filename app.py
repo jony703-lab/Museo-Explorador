@@ -134,3 +134,8 @@ with asistente:
     if pregunta:
 
         st.chat_message("user").write(pregunta)
+         st.chat_message("assistant").write(
+            "¡Hola! Soy Museo AI. "
+            "Estoy preparándome para investigar "
+            "y explicarte información de los museos."
+        )
