@@ -2,13 +2,12 @@ import streamlit as st
 
 # Configuracion de la aplicacion
 st.set_page_config(
-    page_title="Museo Detective Ecuador",
-    page_icon="🔎",
+    page_title="Museo Detective Ecuador"
     layout="wide"
 )
 
 # Encabezado
-st.title("🔎 MUSEO DETECTIVE ECUADOR")
+st.title(" MUSEO DETECTIVE ECUADOR")
 
 st.subheader(
     "Descubrimos lo que los datos todavía no cuentan"
@@ -24,9 +23,9 @@ st.divider()
 
 # Menu de navegacion
 explorador, detective, asistente = st.tabs([
-    "🌎 Explorador",
-    "🔍 Detective de datos",
-    "🤖 Museo AI"
+    " Explorador",
+    " Detective de datos",
+    " Museo AI"
 ])
 
 # Modulo explorador
@@ -51,7 +50,7 @@ with detective:
 
 # Modulo asistente
 with asistente:
-    st.header("🤖 Conversa con Museo AI")
+    st.header(" Conversa con Museo AI")
 
     st.write(
         "Tu asistente virtual especializado "
