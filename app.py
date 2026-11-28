@@ -118,10 +118,9 @@ with detective:
     st.info("Detector de anomalías en desarrollo.")
 
 # ASISTENTE VIRTUAL
+
 with asistente:
-
-    st.header(" Museo AI")
-
+    st.header("Museo AI")
     st.write(
         "Tu asistente virtual especializado "
         "en museos y ciencia del Ecuador."
@@ -132,9 +131,9 @@ with asistente:
     )
 
     if pregunta:
-
         st.chat_message("user").write(pregunta)
-         st.chat_message("assistant").write(
+
+        st.chat_message("assistant").write(
             "¡Hola! Soy Museo AI. "
             "Estoy preparándome para investigar "
             "y explicarte información de los museos."
