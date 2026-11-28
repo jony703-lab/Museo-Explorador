@@ -3,6 +3,7 @@ import streamlit as st
 # Configuracion de la aplicacion
 st.set_page_config(
     page_title="Museo Detective Ecuador"
+    page_icon=""
     layout="wide"
 )
 
