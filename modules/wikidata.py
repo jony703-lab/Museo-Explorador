@@ -2,13 +2,13 @@ import requests
 
 ENDPOINT = "https://query.wikidata.org/sparql"
 
+
 def obtener_museos():
 
     consulta = """
     SELECT DISTINCT ?item ?itemLabel ?coord ?website
     WHERE {
         ?item wdt:P17 wd:Q7366.
-
         ?item wdt:P31/wdt:P279* wd:Q33506.
 
         OPTIONAL {
