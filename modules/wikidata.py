@@ -1,4 +1,6 @@
-import logging
+from pathlib import Path
+
+code = r'''import logging
 import re
 import unicodedata
 
@@ -11,6 +13,21 @@ FUENTE_RIOBAMBA = (
     "https://riobamba.com.ec/es-ec/chimborazo/"
     "riobamba/rutas-paseos/"
     "lugares-turisticos-riobamba-a1ldysrfx"
+)
+
+FUENTE_MUSEO_TREN = (
+    "https://riobamba.com.ec/es-ec/chimborazo/"
+    "riobamba/rutas-culturales/ruta-museos-riobamba-ab90celah"
+)
+
+FUENTE_PAQUITA = (
+    "https://riobamba.com.ec/es-ec/chimborazo/"
+    "riobamba/museos/museo-arqueologico-etnografico-ab96stccw"
+)
+
+FUENTE_PEDRO_VICENTE = (
+    "https://riotourismriobamba.wixsite.com/website/"
+    "museo-de-ciencias-naturales"
 )
 
 HEADERS = {
@@ -36,6 +53,8 @@ ESTADOS_FUNCIONAMIENTO = [
 ]
 
 
+# Los QID que aparecen como None todavía no han sido identificados
+# de manera suficientemente segura en Wikidata.
 DATOS_MUSEOS = [
     {
         "id": "M001",
@@ -47,7 +66,9 @@ DATOS_MUSEOS = [
         "direccion": "Calle Veloz, entre Juan Montalvo y Carabobo",
         "institucion": "GAD Provincial de Chimborazo",
         "estado": "Funcionamiento no confirmado",
-        "observaciones": "Verificar funcionamiento y horarios actuales."
+        "observaciones": (
+            "Verificar funcionamiento y horarios actuales."
+        )
     },
     {
         "id": "M002",
@@ -56,13 +77,26 @@ DATOS_MUSEOS = [
         "nombre": "Museo del Tren del Hielo",
         "nombre_en": "Ice Train Museum",
         "tipo": "Historia ferroviaria",
-        "direccion": "Estación del Tren de Riobamba; ubicación exacta pendiente",
+        "direccion": (
+            "Estación del Tren de Riobamba, "
+            "calle Carabobo y avenida Daniel León Borja"
+        ),
         "institucion": "Sistema ferroviario",
-        "estado": "Funcionamiento no confirmado",
+        "estado": "Cerrado permanentemente",
+        "fuente_url": FUENTE_MUSEO_TREN,
+        "evidencia_estado": (
+            "Información aportada por el usuario: el espacio ya no "
+            "funciona como museo y actualmente se utiliza para "
+            "ventas artesanales. Según el testimonio, el cambio "
+            "está relacionado con el cese de operaciones del tren "
+            "y el fallecimiento del último hielero. Se refiere al "
+            "funcionamiento como museo, no necesariamente al "
+            "cierre del inmueble."
+        ),
         "observaciones": (
-            "El usuario reporta que lo encontró cerrado "
-            "durante una visita aproximada en 2024. "
-            "No se ha confirmado un cierre permanente."
+            "El estado se basa en información de campo aportada "
+            "por el usuario. Conviene verificar y documentar "
+            "públicamente el uso actual del espacio."
         )
     },
     {
@@ -70,14 +104,27 @@ DATOS_MUSEOS = [
         "qid": None,
         "canton": "Riobamba",
         "nombre": "Museo Arqueológico y Etnográfico Paquita de Jaramillo",
-        "nombre_en": "Paquita de Jaramillo Archaeological and Ethnographic Museum",
+        "nombre_en": (
+            "Paquita de Jaramillo Archaeological and "
+            "Ethnographic Museum"
+        ),
         "tipo": "Arqueología, antropología y etnografía",
-        "direccion": "10 de Agosto 28-17 y Rocafuerte",
-        "institucion": "Relación institucional actual por confirmar",
-        "estado": "Funcionamiento no confirmado",
+        "direccion": "Calle 10 de Agosto y Rocafuerte",
+        "institucion": (
+            "Casa de la Cultura Ecuatoriana, "
+            "Núcleo de Chimborazo"
+        ),
+        "estado": "Abierto o en funcionamiento",
+        "fuente_url": FUENTE_PAQUITA,
+        "evidencia_estado": (
+            "El usuario informa que el museo sigue activo y funciona "
+            "en la sede de la Casa de la Cultura Ecuatoriana, "
+            "Núcleo de Chimborazo."
+        ),
         "observaciones": (
-            "Se dispone de referencias turísticas e históricas. "
-            "Confirmar existencia y funcionamiento actual."
+            "La ubicación e institución relacionada se han "
+            "identificado; falta confirmar el QID propio del museo "
+            "y verificar horarios actuales."
         )
     },
     {
@@ -100,15 +147,18 @@ DATOS_MUSEOS = [
             "Ficha identificada en Wikidata: Q136269032. "
             "La ficha contiene coordenadas, país Ecuador y "
             "ubicación administrativa Riobamba. Las declaraciones "
-            "compartidas no muestran referencias. "
-            "La atención al público actual debe verificarse."
+            "compartidas no muestran referencias. La atención "
+            "al público actual debe verificarse."
         )
     },
     {
         "id": "M005",
         "qid": None,
         "canton": "Riobamba",
-        "nombre": "Museo de Ciencias Naturales y Arqueología del Colegio Pedro Vicente Maldonado",
+        "nombre": (
+            "Museo de Ciencias Naturales y Arqueología del "
+            "Colegio Pedro Vicente Maldonado"
+        ),
         "nombre_en": "Pedro Vicente Maldonado School Museum",
         "tipo": "Ciencias naturales y arqueología",
         "direccion": (
@@ -116,11 +166,21 @@ DATOS_MUSEOS = [
             "entre Larrea y España"
         ),
         "institucion": "Colegio Pedro Vicente Maldonado",
+        "latitud": -1.6715246590837836,
+        "longitud": -78.65019698920642,
         "estado": "Funcionamiento no confirmado",
+        "fuente_url": FUENTE_PEDRO_VICENTE,
+        "evidencia_estado": (
+            "No se ha confirmado públicamente un cierre definitivo. "
+            "El usuario aclara que la información sobre el local "
+            "de ventas artesanales correspondía al Museo del Tren "
+            "del Hielo, no a este museo."
+        ),
         "observaciones": (
-            "Se reportó en una publicación de 2024 que había "
-            "dejado de funcionar. Verificar el estado actual "
-            "antes de considerarlo cerrado permanentemente."
+            "El usuario reporta que el museo cuenta con buena "
+            "infraestructura. Existen referencias públicas que "
+            "lo siguen identificando como museo, pero eso no "
+            "confirma por sí solo que actualmente esté abierto."
         )
     },
     {
@@ -133,7 +193,9 @@ DATOS_MUSEOS = [
         "direccion": "Primera Constituyente y Eugenio Espejo",
         "institucion": "GAD Municipal de Riobamba",
         "estado": "Funcionamiento no confirmado",
-        "observaciones": "Verificar horarios y atención al público."
+        "observaciones": (
+            "Verificar horarios y atención al público."
+        )
     },
     {
         "id": "M007",
@@ -155,11 +217,18 @@ DATOS_MUSEOS = [
         "id": "M008",
         "qid": "Q142329841",
         "canton": "Riobamba",
-        "nombre": "Museo Militar de la Caballería Blindada N.º 11 Galápagos",
-        "nombre_en": "Galapagos 11th Armored Cavalry Military Museum",
+        "nombre": (
+            "Museo Militar de la Caballería Blindada "
+            "N.º 11 Galápagos"
+        ),
+        "nombre_en": (
+            "Galapagos 11th Armored Cavalry Military Museum"
+        ),
         "tipo": "Historia militar",
         "direccion": "Avenida de los Héroes de Tapi 3656",
-        "institucion": "Grupo de Caballería Blindada N.º 11 Galápagos",
+        "institucion": (
+            "Grupo de Caballería Blindada N.º 11 Galápagos"
+        ),
         "estado": "Funcionamiento no confirmado",
         "observaciones": (
             "La información turística indica atención mediante "
@@ -169,14 +238,16 @@ DATOS_MUSEOS = [
     {
         "id": "M009",
         "qid": "Q142329474",
-        "canton": "Punin",
+        "canton": "Punín",
         "nombre": "Museo Paleontológico de Punín",
         "nombre_en": "Punin Paleontological Museum",
         "tipo": "Paleontología y arqueología",
         "direccion": "Centro de la parroquia Punín",
         "institucion": "Administración actual por confirmar",
         "estado": "Funcionamiento no confirmado",
-        "observaciones": "Verificar horarios y atención al público."
+        "observaciones": (
+            "Verificar horarios y atención al público."
+        )
     }
 ]
 
@@ -201,7 +272,7 @@ def crear_museos_referencia():
             "provincia": "Chimborazo",
             "canton": datos["canton"],
             "parroquia": (
-                "Punín" if datos["canton"] == "Punin" else None
+                "Punín" if datos["canton"] == "Punín" else None
             ),
             "nombre": datos["nombre"],
             "nombre_es": datos["nombre"],
@@ -217,7 +288,7 @@ def crear_museos_referencia():
             "website": None,
             "web": None,
             "fuente_url": datos.get("fuente_url", FUENTE_RIOBAMBA),
-            "fuente_estado_url": None,
+            "fuente_estado_url": datos.get("fuente_estado_url"),
             "url_wikidata": (
                 f"https://www.wikidata.org/wiki/{qid}"
                 if qid else None
@@ -227,7 +298,7 @@ def crear_museos_referencia():
                 if qid else "Pendiente de verificación"
             ),
             "estado_funcionamiento": datos["estado"],
-            "evidencia_estado": None,
+            "evidencia_estado": datos.get("evidencia_estado"),
             "observaciones": datos["observaciones"],
             "ultima_verificacion": None,
             "origen_dato": "Referencia externa"
@@ -413,7 +484,9 @@ def consultar_wikidata():
         return museos_wikidata
 
     except requests.exceptions.Timeout:
-        logger.error("La consulta a Wikidata superó el tiempo de espera.")
+        logger.error(
+            "La consulta a Wikidata superó el tiempo de espera."
+        )
 
     except requests.exceptions.HTTPError as error:
         logger.error("Error HTTP de Wikidata: %s", error)
@@ -435,9 +508,23 @@ def obtener_datos_investigacion():
 
     wikidata = consultar_wikidata()
 
+    # Evita repetir en la lista los QID que ya están en las
+    # referencias manuales de Riobamba.
+    qids_referencia = {
+        museo["qid"]
+        for museo in referencias
+        if museo.get("qid")
+    }
+
+    wikidata_filtrado = [
+        museo
+        for museo in wikidata
+        if museo.get("qid") not in qids_referencia
+    ]
+
     return {
         "referencias": referencias,
-        "wikidata": wikidata
+        "wikidata": wikidata_filtrado
     }
 
 
@@ -456,8 +543,10 @@ def obtener_estadisticas():
     referencias = datos["referencias"]
     wikidata = datos["wikidata"]
 
+    todos = referencias + wikidata
+
     con_coordenadas = sum(
-        1 for museo in wikidata
+        1 for museo in todos
         if (
             museo.get("latitud") is not None
             and museo.get("longitud") is not None
@@ -465,8 +554,8 @@ def obtener_estadisticas():
     )
 
     con_pagina_web = sum(
-        1 for museo in wikidata
-        if museo.get("website")
+        1 for museo in todos
+        if museo.get("website") or museo.get("web")
     )
 
     estados = {}
@@ -485,16 +574,20 @@ def obtener_estadisticas():
     )
 
     return {
-        "total": len(referencias) + len(wikidata),
+        "total": len(todos),
         "referencias_riobamba": len(referencias),
         "registros_wikidata": len(wikidata),
         "museos_con_qid": identificados,
         "museos_pendientes_qid": len(referencias) - identificados,
         "con_coordenadas": con_coordenadas,
-        "sin_coordenadas": len(wikidata) - con_coordenadas,
+        "sin_coordenadas": len(todos) - con_coordenadas,
         "con_pagina_web": con_pagina_web,
-        "sin_pagina_web": len(wikidata) - con_pagina_web,
+        "sin_pagina_web": len(todos) - con_pagina_web,
         "estados_funcionamiento": estados
     }
+'''
 
-
+path = Path("/mnt/data/wikidata.py")
+path.write_text(code, encoding="utf-8")
+print(f"Archivo creado: {path}")
+print(f"Líneas: {len(code.splitlines())}")
