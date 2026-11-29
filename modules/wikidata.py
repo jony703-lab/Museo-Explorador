@@ -1,10 +1,8 @@
-import requests
+import logging
 import re
 import unicodedata
-import logging
 
-
-# 1. CONFIGURACION
+import requests
 
 
 ENDPOINT = "https://query.wikidata.org/sparql"
@@ -15,13 +13,21 @@ FUENTE_RIOBAMBA = (
     "lugares-turisticos-riobamba-a1ldysrfx"
 )
 
+HEADERS = {
+    "Accept": "application/sparql-results+json",
+    "User-Agent": (
+        "MuseoDetectiveEcuador/1.0 "
+        "(prototipo educativo)"
+    )
+}
+
+TIMEOUT = 60
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-
-# 2. MUSEOS DE REFERENCIA DE RIOBAMBA
-
+# MUSEOS DE REFERENCIA DE RIOBAMBA
 
 DATOS_MUSEOS = [
     (
@@ -101,15 +107,22 @@ DATOS_MUSEOS = [
 
 def crear_museos_referencia():
     """
-    Convierte los datos de referencia en registros
-    con una estructura uniforme.
+    Convierte los datos del directorio turístico
+    en registros con una estructura uniforme.
     """
 
     museos = []
 
     for datos in DATOS_MUSEOS:
 
-        identificador, canton, nombre_es, nombre_en, tipo, direccion = datos
+        (
+            identificador,
+            canton,
+            nombre_es,
+            nombre_en,
+            tipo,
+            direccion
+        ) = datos
 
         museos.append({
             "id_museo": identificador,
@@ -142,17 +155,15 @@ def crear_museos_referencia():
 MUSEOS_RIOBAMBA = crear_museos_referencia()
 
 
-
-# 3. NORMALIZAR NOMBRES
-
+# NORMALIZACION DE NOMBRES
 
 def normalizar(texto):
     """
-    Elimina tildes, signos y diferencias de mayusculas.
-    Facilita la comparacion de nombres.
+    Elimina tildes, signos y diferencias entre mayusculas
+    y minusculas para facilitar la comparacion.
     """
 
-    if not texto:
+    if texto is None:
         return ""
 
     texto = str(texto).lower().strip()
@@ -160,7 +171,8 @@ def normalizar(texto):
     texto = unicodedata.normalize("NFD", texto)
 
     texto = "".join(
-        caracter for caracter in texto
+        caracter
+        for caracter in texto
         if unicodedata.category(caracter) != "Mn"
     )
 
@@ -170,169 +182,180 @@ def normalizar(texto):
     return texto.strip()
 
 
+# CONSULTA SPARQL
 
-# 4. CONSULTAR WIKIDATA
+CONSULTA_MUSEOS = """
+SELECT DISTINCT ?item ?itemLabel ?coord ?website
+WHERE {
+    ?item wdt:P17 wd:Q7366;
+          wdt:P31/wdt:P279* wd:Q33506.
+
+    OPTIONAL {
+        ?item wdt:P625 ?coord.
+    }
+
+    OPTIONAL {
+        ?item wdt:P856 ?website.
+    }
+
+    SERVICE wikibase:label {
+        bd:serviceParam wikibase:language "es,en".
+    }
+}
+LIMIT 1000
+"""
+
+
+def extraer_coordenadas(valor):
+    """
+    Convierte una coordenada de Wikidata
+    Point(longitud latitud) en dos valores numericos.
+    """
+
+    if not valor:
+        return None, None
+
+    patron = r"Point\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)"
+
+    coincidencia = re.search(patron, valor)
+
+    if not coincidencia:
+        return None, None
+
+    longitud = float(coincidencia.group(1))
+    latitud = float(coincidencia.group(2))
+
+    if not (-180 <= longitud <= 180):
+        return None, None
+
+    if not (-90 <= latitud <= 90):
+        return None, None
+
+    return latitud, longitud
 
 
 def consultar_wikidata():
     """
-    Consulta museos registrados en Ecuador.
+    Consulta museos de Ecuador registrados en Wikidata.
 
-    Busca museos y sus subclases.
-    Recupera QID, nombre, coordenadas y pagina web.
+    Recupera:
+    - Nombre
+    - QID
+    - Coordenadas
+    - Pagina web
+    - URL del registro
     """
-
-    consulta = """
-    SELECT DISTINCT ?item ?itemLabel ?coord ?website
-    WHERE {
-
-        ?item wdt:P17 wd:Q7366;
-              wdt:P31/wdt:P279* wd:Q33506.
-
-        OPTIONAL {
-            ?item wdt:P625 ?coord.
-        }
-
-        OPTIONAL {
-            ?item wdt:P856 ?website.
-        }
-
-        SERVICE wikibase:label {
-            bd:serviceParam wikibase:language "es,en".
-        }
-    }
-
-    LIMIT 500
-    """
-
-    headers = {
-        "Accept": "application/sparql-results+json",
-        "User-Agent": "MuseoDetectiveEcuador/1.0 (prototipo educativo)"
-    }
-
-    respuesta = requests.get(
-        ENDPOINT,
-        params={"query": consulta},
-        headers=headers,
-        timeout=60
-    )
-
-    respuesta.raise_for_status()
-
-    resultados = respuesta.json()["results"]["bindings"]
-
-    museos_wikidata = []
-
-    for resultado in resultados:
-
-        nombre = resultado.get(
-            "itemLabel", {}
-        ).get("value", "")
-
-        if not nombre:
-            continue
-
-        item_url = resultado.get(
-            "item", {}
-        ).get("value", "")
-
-        qid = item_url.split("/")[-1] if item_url else None
-
-        coordenadas = resultado.get(
-            "coord", {}
-        ).get("value")
-
-        latitud = None
-        longitud = None
-
-        if coordenadas:
-
-            patron = r"Point\(([-\d.]+)\s+([-\d.]+)\)"
-            match = re.search(patron, coordenadas)
-
-            if match:
-                longitud = float(match.group(1))
-                latitud = float(match.group(2))
-
-        website = resultado.get(
-            "website", {}
-        ).get("value")
-
-        museo = {
-            "id_museo": qid,
-            "qid": qid,
-            "pais": "Ecuador",
-            "provincia": None,
-            "canton": None,
-            "parroquia": None,
-            "nombre": nombre,
-            "nombre_es": nombre,
-            "nombre_en": None,
-            "descripcion_es": None,
-            "descripcion_en": None,
-            "direccion": None,
-            "latitud": latitud,
-            "longitud": longitud,
-            "coordenadas": coordenadas,
-            "tipo_museo": "Museo",
-            "website": website,
-            "web": website,
-            "fuente_url": item_url,
-            "url_wikidata": item_url,
-            "estado_verificacion": "Registro encontrado en Wikidata",
-            "origen_dato": "Wikidata"
-        }
-
-        museos_wikidata.append(museo)
-
-    return museos_wikidata
-
-
-
-# 5. COMBINAR MUSEOS DE RIOBAMBA Y WIKIDATA
-
-
-def obtener_museos():
-    """
-    Combina los museos de referencia con los registros
-    encontrados en Wikidata.
-
-    Evita duplicados por nombre exactamente normalizado.
-    Las coincidencias aproximadas se revisan en comparador.py.
-    """
-
-    museos_finales = list(MUSEOS_RIOBAMBA)
-
-    nombres_existentes = {
-        normalizar(museo["nombre_es"])
-        for museo in museos_finales
-    }
 
     try:
 
-        resultados = consultar_wikidata()
+        respuesta = requests.get(
+            ENDPOINT,
+            params={
+                "query": CONSULTA_MUSEOS,
+                "format": "json"
+            },
+            headers=HEADERS,
+            timeout=TIMEOUT
+        )
+
+        respuesta.raise_for_status()
+
+        datos = respuesta.json()
+
+        resultados = (
+            datos.get("results", {})
+            .get("bindings", [])
+        )
+
+        museos_wikidata = []
+
+        for resultado in resultados:
+
+            item_url = (
+                resultado.get("item", {})
+                .get("value", "")
+            )
+
+            nombre = (
+                resultado.get("itemLabel", {})
+                .get("value", "")
+            )
+
+            if not item_url or not nombre:
+                continue
+
+            qid = item_url.rstrip("/").split("/")[-1]
+
+            if not re.fullmatch(r"Q\d+", qid):
+                continue
+
+            coordenadas = (
+                resultado.get("coord", {})
+                .get("value")
+            )
+
+            latitud, longitud = extraer_coordenadas(
+                coordenadas
+            )
+
+            website = (
+                resultado.get("website", {})
+                .get("value")
+            )
+
+            museo = {
+                "id_museo": qid,
+                "qid": qid,
+                "pais": "Ecuador",
+                "provincia": None,
+                "canton": None,
+                "parroquia": None,
+                "nombre": nombre,
+                "nombre_es": nombre,
+                "nombre_en": None,
+                "descripcion_es": None,
+                "descripcion_en": None,
+                "direccion": None,
+                "latitud": latitud,
+                "longitud": longitud,
+                "coordenadas": coordenadas,
+                "tipo_museo": "Museo",
+                "website": website,
+                "web": website,
+                "fuente_url": item_url,
+                "url_wikidata": item_url,
+                "estado_verificacion": (
+                    "Registro encontrado en Wikidata"
+                ),
+                "origen_dato": "Wikidata"
+            }
+
+            museos_wikidata.append(museo)
 
         logger.info(
             "Registros recuperados de Wikidata: %s",
-            len(resultados)
+            len(museos_wikidata)
         )
 
-        for museo in resultados:
+        return museos_wikidata
 
-            nombre = normalizar(museo["nombre_es"])
-
-            if not nombre:
-                continue
-
-            if nombre not in nombres_existentes:
-
-                museos_finales.append(museo)
-                nombres_existentes.add(nombre)
-
-    except requests.RequestException as error:
+    except requests.exceptions.Timeout:
 
         logger.error(
-            "No se pudo conectar con Wikidata: %s",
+            "La consulta a Wikidata supero el tiempo de espera."
+        )
+
+    except requests.exceptions.HTTPError as error:
+
+        logger.error(
+            "Wikidata respondio con un error HTTP: %s",
+            error
+        )
+
+    except requests.exceptions.RequestException as error:
+
+        logger.error(
+            "Error de conexion con Wikidata: %s",
             error
         )
 
@@ -343,50 +366,98 @@ def obtener_museos():
             error
         )
 
+    return []
+
+
+# COMBINAR REGISTROS
+
+def obtener_museos():
+    """
+    Combina las referencias externas con Wikidata.
+
+    Elimina duplicados exactos por QID y por nombre.
+    Conserva las referencias externas aunque falle Wikidata.
+    """
+
+    museos_referencia = [
+        dict(museo)
+        for museo in MUSEOS_RIOBAMBA
+    ]
+
+    museos_wikidata = consultar_wikidata()
+
+    museos_finales = []
+    qids_vistos = set()
+    nombres_vistos = set()
+
+    for museo in museos_referencia + museos_wikidata:
+
+        nombre = normalizar(
+            museo.get("nombre_es") or museo.get("nombre")
+        )
+
+        qid = museo.get("qid")
+
+        if qid and qid in qids_vistos:
+            continue
+
+        if nombre and nombre in nombres_vistos:
+            continue
+
+        if qid:
+            qids_vistos.add(qid)
+
+        if nombre:
+            nombres_vistos.add(nombre)
+
+        museos_finales.append(museo)
+
+    logger.info(
+        "Total de registros disponibles: %s",
+        len(museos_finales)
+    )
+
     return museos_finales
 
 
-
-# 6. RESUMEN DE LOS RESULTADOS
-
+# ESTADISTICAS
 
 def obtener_estadisticas():
     """
-    Genera estadisticas basicas para el panel de Streamlit.
+    Genera estadisticas para el panel principal.
     """
 
     museos = obtener_museos()
 
     referencias = [
         museo for museo in museos
-        if museo["origen_dato"] == "Ruta turistica de Riobamba"
+        if museo.get("origen_dato") == "Ruta turistica de Riobamba"
     ]
 
     wikidata = [
         museo for museo in museos
-        if museo["origen_dato"] == "Wikidata"
+        if museo.get("origen_dato") == "Wikidata"
     ]
+
+    con_coordenadas = sum(
+        1 for museo in wikidata
+        if (
+            museo.get("latitud") is not None
+            and museo.get("longitud") is not None
+        )
+    )
+
+    con_pagina_web = sum(
+        1 for museo in wikidata
+        if museo.get("website")
+    )
 
     return {
         "total": len(museos),
         "referencias_riobamba": len(referencias),
         "registros_wikidata": len(wikidata),
-        "con_coordenadas": sum(
-            1 for museo in museos
-            if museo["latitud"] is not None
-        ),
-        "sin_coordenadas": sum(
-            1 for museo in museos
-            if museo["latitud"] is None
-        ),
-        "con_pagina_web": sum(
-            1 for museo in museos
-            if museo["website"]
-        ),
-        "sin_pagina_web": sum(
-            1 for museo in museos
-            if not museo["website"]
-        )
+        "con_coordenadas": con_coordenadas,
+        "sin_coordenadas": len(wikidata) - con_coordenadas,
+        "con_pagina_web": con_pagina_web,
+        "sin_pagina_web": len(wikidata) - con_pagina_web
     }
-
-
