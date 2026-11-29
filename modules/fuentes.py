@@ -1,7 +1,8 @@
 from pathlib import Path
+
 import pandas as pd
 
-# Ubicación del archivo CSV
+
 RUTA_DATOS = (
     Path(__file__).resolve().parent.parent
     / "data"
@@ -9,9 +10,38 @@ RUTA_DATOS = (
 )
 
 
+COLUMNAS_OBLIGATORIAS = {
+    "nombre",
+    "ciudad",
+    "provincia",
+    "categoria",
+    "fuente",
+    "url",
+    "estado"
+}
+
+
+COLUMNAS_TEXTO = [
+    "id",
+    "nombre",
+    "ciudad",
+    "provincia",
+    "categoria",
+    "fuente",
+    "url",
+    "estado",
+    "qid",
+    "direccion",
+    "observaciones"
+]
+
+
 def cargar_museos_referencia():
     """
-    Carga museos identificados en fuentes externas.
+    Carga y valida los museos del archivo CSV.
+
+    Conserva las columnas adicionales del archivo
+    para no perder información del inventario.
     """
 
     if not RUTA_DATOS.exists():
@@ -20,47 +50,96 @@ def cargar_museos_referencia():
             "Comprueba que exista la carpeta data."
         )
 
-    df = pd.read_csv(RUTA_DATOS, encoding="utf-8-sig")
+    try:
+        df = pd.read_csv(
+            RUTA_DATOS,
+            encoding="utf-8-sig",
+            dtype=str,
+            keep_default_na=False
+        )
 
-    columnas = {
-        "nombre",
-        "ciudad",
-        "provincia",
-        "categoria",
-        "fuente",
-        "url",
-        "estado"
-    }
+    except pd.errors.EmptyDataError:
+        raise ValueError(
+            "El archivo museos_referencia.csv está vacío."
+        )
 
-    faltantes = columnas - set(df.columns)
+    except pd.errors.ParserError as error:
+        raise ValueError(
+            "No se pudo interpretar el CSV. "
+            "Comprueba que todas las filas tengan "
+            "el mismo número de columnas."
+        ) from error
+
+    # Limpiar nombres de columnas.
+    df.columns = (
+        df.columns
+        .str.strip()
+        .str.lower()
+    )
+
+    # Comprobar columnas obligatorias.
+    faltantes = COLUMNAS_OBLIGATORIAS - set(df.columns)
 
     if faltantes:
         raise ValueError(
-            f"Faltan columnas en el CSV: "
-            f"{', '.join(sorted(faltantes))}"
+            "Faltan columnas obligatorias en el CSV: "
+            + ", ".join(sorted(faltantes))
         )
 
-    # Limpiar los campos de texto
-    for columna in columnas:
-        df[columna] = (
-            df[columna]
-            .fillna("")
-            .astype(str)
-            .str.strip()
+    # Limpiar las columnas de texto disponibles.
+    for columna in COLUMNAS_TEXTO:
+
+        if columna in df.columns:
+            df[columna] = (
+                df[columna]
+                .fillna("")
+                .astype(str)
+                .str.strip()
+            )
+
+    # Normalizar campos numéricos.
+    for columna in ("latitud", "longitud"):
+
+        if columna in df.columns:
+
+            df[columna] = pd.to_numeric(
+                df[columna].replace("", pd.NA),
+                errors="coerce"
+            )
+
+    # Identificar información disponible.
+    df["tiene_url"] = df["url"].str.strip() != ""
+
+    df["nombre_valido"] = (
+        df["nombre"].str.strip() != ""
+    )
+
+    if "qid" in df.columns:
+        df["tiene_qid"] = df["qid"].str.strip() != ""
+    else:
+        df["tiene_qid"] = False
+
+    if "latitud" in df.columns and "longitud" in df.columns:
+
+        df["tiene_coordenadas"] = (
+            df["latitud"].notna()
+            & df["longitud"].notna()
+            & df["latitud"].between(-90, 90)
+            & df["longitud"].between(-180, 180)
         )
 
-    # Identificar registros con URL disponible
-    df["tiene_url"] = df["url"] != ""
+    else:
+        df["tiene_coordenadas"] = False
 
-    # Identificar registros sin nombre
-    df["nombre_valido"] = df["nombre"] != ""
+    # Identificar registros sin nombre.
+    df["registro_incompleto"] = ~df["nombre_valido"]
 
     return df
 
 
 def obtener_resumen_fuentes():
     """
-    Genera estadísticas de los museos de referencia.
+    Genera estadísticas del inventario de referencia.
     """
 
     museos = cargar_museos_referencia()
@@ -70,5 +149,14 @@ def obtener_resumen_fuentes():
         "con_url": int(museos["tiene_url"].sum()),
         "sin_url": int((~museos["tiene_url"]).sum()),
         "con_nombre": int(museos["nombre_valido"].sum()),
+        "sin_nombre": int(museos["registro_incompleto"].sum()),
+        "con_qid": int(museos["tiene_qid"].sum()),
+        "sin_qid": int((~museos["tiene_qid"]).sum()),
+        "con_coordenadas": int(
+            museos["tiene_coordenadas"].sum()
+        ),
+        "sin_coordenadas": int(
+            (~museos["tiene_coordenadas"]).sum()
+        ),
         "museos": museos
     }
