@@ -10,7 +10,7 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title(" MUSEO DETECTIVE ECUADOR")
+st.title(" MUSEO DETECTIVE  Ehiihouio CUADOR")
 st.subheader("Descubrimos lo que los datos todavía no cuentan")
 
 st.write(
