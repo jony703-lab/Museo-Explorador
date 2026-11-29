@@ -1,3 +1,4 @@
+
 import logging
 import re
 import unicodedata
@@ -416,26 +417,66 @@ def crear_museos_referencia():
 MUSEOS_RIOBAMBA = crear_museos_referencia()
 
 
-CONSULTA_MUSEOS = """
-SELECT DISTINCT ?item ?itemLabel ?coord ?website
-WHERE {
-    ?item wdt:P17 wd:Q736;
-          wdt:P31/wdt:P279* wd:Q33506.
+def construir_consulta_museos():
+    """
+    Construye una consulta que busca:
 
-    OPTIONAL {
-        ?item wdt:P625 ?coord.
-    }
+    1. Museos clasificados como museos en Ecuador.
+    2. Todos los QID conocidos del inventario local,
+       aunque no cumplan la clasificación anterior.
 
-    OPTIONAL {
-        ?item wdt:P856 ?website.
-    }
+    Así se pueden recuperar coordenadas de los QID
+    ya identificados sin duplicar los registros.
+    """
 
-    SERVICE wikibase:label {
-        bd:serviceParam wikibase:language "es,en".
-    }
-}
-LIMIT 1000
-"""
+    qids = sorted({
+        str(museo.get("qid")).strip()
+        for museo in DATOS_MUSEOS
+        if re.fullmatch(
+            r"Q\d+",
+            str(museo.get("qid") or "").strip()
+        )
+    })
+
+    valores_qid = " ".join(
+        f"wd:{qid}"
+        for qid in qids
+    )
+
+    consulta = f"""
+    SELECT DISTINCT ?item ?itemLabel ?coord ?website
+    WHERE {{
+
+        {{
+            ?item wdt:P17 wd:Q736;
+                  wdt:P31/wdt:P279* wd:Q33506.
+        }}
+
+        UNION
+
+        {{
+            VALUES ?item {{ {valores_qid} }}
+        }}
+
+        OPTIONAL {{
+            ?item wdt:P625 ?coord.
+        }}
+
+        OPTIONAL {{
+            ?item wdt:P856 ?website.
+        }}
+
+        SERVICE wikibase:label {{
+            bd:serviceParam wikibase:language "es,en".
+        }}
+    }}
+    LIMIT 1000
+    """
+
+    return consulta
+
+
+CONSULTA_MUSEOS = construir_consulta_museos()
 
 
 def extraer_coordenadas(valor):
@@ -479,14 +520,14 @@ def extraer_coordenadas(valor):
 
 def consultar_wikidata():
     """
-    Consulta museos de Ecuador registrados en Wikidata.
+    Consulta museos de Ecuador y los QID conocidos
+    del inventario local.
 
-    Esta consulta solo encuentra elementos clasificados
-    como museos según la estructura consultada.
     No representa un inventario completo de museos.
     """
 
     try:
+
         respuesta = requests.get(
             ENDPOINT,
             params={
@@ -506,9 +547,8 @@ def consultar_wikidata():
             .get("bindings", [])
         )
 
-        museos_wikidata = []
-        qids_vistos = set()
-
+        museos_wikidata = {}
+        
         for resultado in resultados:
 
             item_url = (
@@ -521,18 +561,13 @@ def consultar_wikidata():
                 .get("value", "")
             )
 
-            if not item_url or not nombre:
+            if not item_url:
                 continue
 
             qid = item_url.rstrip("/").split("/")[-1]
 
             if not re.fullmatch(r"Q\d+", qid):
                 continue
-
-            if qid in qids_vistos:
-                continue
-
-            qids_vistos.add(qid)
 
             coordenadas = (
                 resultado.get("coord", {})
@@ -548,27 +583,27 @@ def consultar_wikidata():
                 .get("value")
             )
 
-            museo = {
+            museo = museos_wikidata.get(qid, {
                 "id_museo": qid,
                 "qid": qid,
                 "pais": "Ecuador",
                 "provincia": None,
                 "canton": None,
                 "parroquia": None,
-                "nombre": nombre,
-                "nombre_es": nombre,
+                "nombre": nombre or qid,
+                "nombre_es": nombre or qid,
                 "nombre_en": None,
                 "nombres_alternativos": [],
                 "descripcion_es": None,
                 "descripcion_en": None,
                 "direccion": None,
-                "latitud": latitud,
-                "longitud": longitud,
-                "coordenadas": coordenadas,
+                "latitud": None,
+                "longitud": None,
+                "coordenadas": None,
                 "tipo_museo": "Museo",
                 "institucion_relacionada": None,
-                "website": website,
-                "web": website,
+                "website": None,
+                "web": None,
                 "fuente_url": item_url,
                 "fuente_estado_url": None,
                 "url_wikidata": item_url,
@@ -585,35 +620,60 @@ def consultar_wikidata():
                 ),
                 "ultima_verificacion": None,
                 "origen_dato": "Wikidata"
-            }
+            })
 
-            museos_wikidata.append(museo)
+            # Completar los datos si existen en Wikidata.
+            if nombre and (
+                not museo.get("nombre")
+                or museo["nombre"] == qid
+            ):
+                museo["nombre"] = nombre
+                museo["nombre_es"] = nombre
+
+            if latitud is not None and longitud is not None:
+                museo["latitud"] = latitud
+                museo["longitud"] = longitud
+                museo["coordenadas"] = coordenadas
+
+            if website:
+                museo["website"] = website
+                museo["web"] = website
+
+            museos_wikidata[qid] = museo
+
+        resultado_final = list(
+            museos_wikidata.values()
+        )
 
         logger.info(
             "Registros recuperados de Wikidata: %s",
-            len(museos_wikidata)
+            len(resultado_final)
         )
 
-        return museos_wikidata
+        return resultado_final
 
     except requests.exceptions.Timeout:
+
         logger.error(
             "La consulta a Wikidata superó el tiempo de espera."
         )
 
     except requests.exceptions.HTTPError as error:
+
         logger.error(
             "Error HTTP de Wikidata: %s",
             error
         )
 
     except requests.exceptions.RequestException as error:
+
         logger.error(
             "Error de conexión con Wikidata: %s",
             error
         )
 
     except (ValueError, KeyError, TypeError) as error:
+
         logger.error(
             "Error procesando la respuesta de Wikidata: %s",
             error
@@ -624,13 +684,12 @@ def consultar_wikidata():
 
 def obtener_datos_investigacion():
     """
-    Combina el inventario de referencia con Wikidata.
+    Combina el inventario local con Wikidata.
 
-    Evita duplicados por QID, pero no asigna identificadores
-    automáticamente por coincidencia de nombres.
+    Recupera coordenadas y páginas web de los registros
+    que comparten un QID.
 
-    Los registros adicionales permanecen disponibles
-    para la comparación y revisión humana.
+    No asigna QID automáticamente por coincidencia de nombres.
     """
 
     referencias = [
@@ -640,24 +699,64 @@ def obtener_datos_investigacion():
 
     wikidata = consultar_wikidata()
 
-    qids_referencia = {
-        str(museo.get("qid")).strip()
-        for museo in referencias
+    registros_por_qid = {
+        str(museo.get("qid")).strip(): museo
+        for museo in wikidata
         if museo.get("qid")
     }
 
-    wikidata_filtrado = []
+    qids_referencia = set()
 
-    for museo_wd in wikidata:
+    for referencia in referencias:
 
         qid = str(
-            museo_wd.get("qid") or ""
+            referencia.get("qid") or ""
         ).strip()
 
-        if qid and qid in qids_referencia:
+        if not qid:
             continue
 
-        wikidata_filtrado.append(museo_wd)
+        qids_referencia.add(qid)
+
+        registro_wd = registros_por_qid.get(qid)
+
+        if not registro_wd:
+            continue
+
+        # Recuperar coordenadas sin reemplazar las locales.
+        if referencia.get("latitud") is None:
+            referencia["latitud"] = registro_wd.get(
+                "latitud"
+            )
+
+        if referencia.get("longitud") is None:
+            referencia["longitud"] = registro_wd.get(
+                "longitud"
+            )
+
+        if not referencia.get("coordenadas"):
+            referencia["coordenadas"] = (
+                registro_wd.get("coordenadas")
+            )
+
+        # Recuperar página web.
+        if not referencia.get("website"):
+            referencia["website"] = (
+                registro_wd.get("website")
+            )
+
+        if not referencia.get("web"):
+            referencia["web"] = (
+                registro_wd.get("web")
+            )
+
+    # Evitar duplicados por QID.
+    wikidata_filtrado = [
+        museo
+        for museo in wikidata
+        if str(museo.get("qid") or "").strip()
+        not in qids_referencia
+    ]
 
     return {
         "referencias": referencias,
@@ -686,8 +785,6 @@ def obtener_museos(datos=None):
 def obtener_estadisticas(datos=None):
     """
     Calcula estadísticas del inventario.
-
-    Puede reutilizar una consulta previa.
     """
 
     if datos is None:
