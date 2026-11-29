@@ -1,12 +1,12 @@
-
 import logging
 import re
 import unicodedata
-from pathlib import Path
 from copy import deepcopy
 
 import pandas as pd
 import requests
+
+from modules.fuentes import cargar_museos_referencia
 
 
 ENDPOINT = "https://query.wikidata.org/sparql"
@@ -17,16 +17,10 @@ HEADERS = {
     "User-Agent": (
         "MuseoDetectiveEcuador/1.0 "
         "(prototipo de investigación cultural)"
-    )
+    ),
 }
 
 logger = logging.getLogger(__name__)
-
-RUTA_CSV = (
-    Path(__file__).resolve().parent.parent
-    / "data"
-    / "museos_referencia.csv"
-)
 
 ESTADOS_FUNCIONAMIENTO = [
     "Abierto o en funcionamiento",
@@ -34,7 +28,7 @@ ESTADOS_FUNCIONAMIENTO = [
     "Cerrado temporalmente",
     "Cerrado permanentemente",
     "Funcionamiento no confirmado",
-    "Estado histórico desconocido"
+    "Estado histórico desconocido",
 ]
 
 
@@ -65,6 +59,9 @@ def valor_texto(valor):
     if valor is None:
         return None
 
+    if pd.isna(valor):
+        return None
+
     valor = str(valor).strip()
 
     if not valor or valor.lower() in {
@@ -78,7 +75,7 @@ def valor_texto(valor):
 def valor_numero(valor):
     """Convierte un valor a número cuando es válido."""
 
-    if valor is None or str(valor).strip() == "":
+    if valor is None:
         return None
 
     try:
@@ -112,22 +109,18 @@ def coordenadas_validas(latitud, longitud):
 
 
 def obtener_nombres_comparables(museo):
-    """Devuelve nombres principales y alternativos."""
+    """Devuelve los nombres principales y alternativos."""
 
     nombres = [
         museo.get("nombre"),
         museo.get("nombre_es"),
-        museo.get("nombre_en")
+        museo.get("nombre_en"),
     ]
 
     alternativos = museo.get("nombres_alternativos", [])
 
     if isinstance(alternativos, str):
-        alternativos = [
-            nombre.strip()
-            for nombre in alternativos.split("|")
-            if nombre.strip()
-        ]
+        alternativos = re.split(r"[|;]", alternativos)
 
     if isinstance(alternativos, (list, tuple, set)):
         nombres.extend(alternativos)
@@ -141,83 +134,12 @@ def obtener_nombres_comparables(museo):
 
 def cargar_museos_csv():
     """
-    Carga el inventario principal desde el CSV.
+    Carga el inventario principal desde fuentes.py.
 
-    No depende de Wikidata para recuperar los registros locales.
+    El CSV es la fuente de verdad de los museos locales.
     """
 
-    if not RUTA_CSV.exists():
-        raise FileNotFoundError(
-            f"No se encontró el inventario: {RUTA_CSV}"
-        )
-
-    df = pd.read_csv(
-        RUTA_CSV,
-        encoding="utf-8-sig",
-        dtype=str,
-        keep_default_na=False
-    )
-
-    df.columns = [
-        str(columna).strip().lower()
-        for columna in df.columns
-    ]
-
-    # Compatibilidad con nombres de columnas anteriores.
-    alias = {
-        "url": "url_fuente",
-        "fuente_url": "url_fuente",
-        "estado": "estado_verificacion",
-        "tipo": "categoria",
-        "tipo_museo": "categoria",
-        "institucion_relacionada": "institucion"
-    }
-
-    for original, nuevo in alias.items():
-        if original in df.columns and nuevo not in df.columns:
-            df.rename(columns={original: nuevo}, inplace=True)
-
-    columnas_minimas = {
-        "nombre",
-        "ciudad",
-        "provincia",
-        "categoria"
-    }
-
-    faltantes = columnas_minimas - set(df.columns)
-
-    if faltantes:
-        raise ValueError(
-            "Faltan columnas obligatorias en el CSV: "
-            + ", ".join(sorted(faltantes))
-        )
-
-    # Crear columnas opcionales si no existen.
-    opcionales = [
-        "id",
-        "nombre_en",
-        "nombres_alternativos",
-        "parroquia",
-        "fuente",
-        "url_fuente",
-        "estado_verificacion",
-        "estado_funcionamiento",
-        "estado_reportado",
-        "evidencia_estado",
-        "qid",
-        "direccion",
-        "latitud",
-        "longitud",
-        "institucion",
-        "descripcion",
-        "website",
-        "observaciones",
-        "fuente_coordenadas"
-    ]
-
-    for columna in opcionales:
-        if columna not in df.columns:
-            df[columna] = ""
+    df = cargar_museos_referencia()
 
     museos = []
 
@@ -228,7 +150,7 @@ def cargar_museos_csv():
         if not nombre:
             logger.warning(
                 "Se omitió una fila sin nombre: %s",
-                indice + 2
+                indice + 2,
             )
             continue
 
@@ -238,7 +160,7 @@ def cargar_museos_csv():
             logger.warning(
                 "QID inválido en el museo %s: %s",
                 nombre,
-                qid
+                qid,
             )
             qid = None
 
@@ -252,42 +174,39 @@ def cargar_museos_csv():
         coordenadas = None
 
         if latitud is not None and longitud is not None:
-            coordenadas = (
-                f"Point({longitud} {latitud})"
-            )
+            coordenadas = f"Point({longitud} {latitud})"
 
-        nombres_alternativos = valor_texto(
-            fila.get("nombres_alternativos")
+        alternativos = fila.get(
+            "nombres_alternativos_lista",
+            [],
         )
 
-        if nombres_alternativos:
-            nombres_alternativos = [
-                nombre.strip()
-                for nombre in re.split(
-                    r"[|;]",
-                    nombres_alternativos
-                )
-                if nombre.strip()
-            ]
-        else:
-            nombres_alternativos = []
+        if not isinstance(alternativos, list):
+            alternativos = []
 
-        estado_funcionamiento = valor_texto(
-            fila.get("estado_funcionamiento")
-        ) or "Funcionamiento no confirmado"
+        estado_funcionamiento = (
+            valor_texto(fila.get("estado_funcionamiento"))
+            or "Funcionamiento no confirmado"
+        )
 
         museo = {
-            "id_museo": valor_texto(fila.get("id")) or f"LOCAL-{indice + 1}",
+            "id_museo": (
+                valor_texto(fila.get("id"))
+                or f"LOCAL-{indice + 1}"
+            ),
             "qid": qid,
             "pais": "Ecuador",
             "provincia": valor_texto(fila.get("provincia")),
-            "canton": valor_texto(fila.get("canton")) or valor_texto(fila.get("ciudad")),
+            "canton": (
+                valor_texto(fila.get("canton"))
+                or valor_texto(fila.get("ciudad"))
+            ),
             "ciudad": valor_texto(fila.get("ciudad")),
             "parroquia": valor_texto(fila.get("parroquia")),
             "nombre": nombre,
             "nombre_es": nombre,
             "nombre_en": valor_texto(fila.get("nombre_en")),
-            "nombres_alternativos": nombres_alternativos,
+            "nombres_alternativos": alternativos,
             "descripcion_es": valor_texto(fila.get("descripcion")),
             "descripcion_en": None,
             "direccion": valor_texto(fila.get("direccion")),
@@ -306,7 +225,9 @@ def cargar_museos_csv():
             "web": valor_texto(fila.get("website")),
             "fuente": valor_texto(fila.get("fuente")),
             "fuente_url": valor_texto(fila.get("url_fuente")),
-            "fuente_estado_url": None,
+            "fuente_estado_url": valor_texto(
+                fila.get("fuente_estado_url")
+            ),
             "url_wikidata": (
                 f"https://www.wikidata.org/wiki/{qid}"
                 if qid else None
@@ -329,11 +250,11 @@ def cargar_museos_csv():
             "evidencia_estado": valor_texto(
                 fila.get("evidencia_estado")
             ),
-            "observaciones": valor_texto(
-                fila.get("observaciones")
-            ) or "",
+            "observaciones": (
+                valor_texto(fila.get("observaciones")) or ""
+            ),
             "ultima_verificacion": None,
-            "origen_dato": "Referencia local"
+            "origen_dato": "Referencia local",
         }
 
         museos.append(museo)
@@ -342,7 +263,7 @@ def cargar_museos_csv():
 
 
 def construir_consulta_museos(qids=None):
-    """Construye la consulta SPARQL para Ecuador y QID conocidos."""
+    """Construye una consulta SPARQL para museos de Ecuador."""
 
     qids = qids or []
 
@@ -436,10 +357,10 @@ def consultar_wikidata(qids=None):
             ENDPOINT,
             params={
                 "query": consulta,
-                "format": "json"
+                "format": "json",
             },
             headers=HEADERS,
-            timeout=TIMEOUT
+            timeout=TIMEOUT,
         )
 
         respuesta.raise_for_status()
@@ -502,7 +423,9 @@ def consultar_wikidata(qids=None):
                     "latitud": latitud,
                     "longitud": longitud,
                     "coordenadas": coordenada_original,
-                    "fuente_coordenadas": "Wikidata",
+                    "fuente_coordenadas": (
+                        "Wikidata" if latitud is not None else None
+                    ),
                     "tipo_museo": "Museo",
                     "institucion": None,
                     "institucion_relacionada": None,
@@ -512,9 +435,13 @@ def consultar_wikidata(qids=None):
                     "fuente_url": item_url,
                     "fuente_estado_url": None,
                     "url_wikidata": item_url,
-                    "estado_verificacion": "Registro encontrado en Wikidata",
+                    "estado_verificacion": (
+                        "Registro encontrado en Wikidata"
+                    ),
                     "estado_identificacion": "Con QID",
-                    "estado_funcionamiento": "Funcionamiento no confirmado",
+                    "estado_funcionamiento": (
+                        "Funcionamiento no confirmado"
+                    ),
                     "estado_reportado": None,
                     "evidencia_estado": None,
                     "observaciones": (
@@ -522,7 +449,7 @@ def consultar_wikidata(qids=None):
                         "No confirma el funcionamiento actual."
                     ),
                     "ultima_verificacion": None,
-                    "origen_dato": "Wikidata"
+                    "origen_dato": "Wikidata",
                 }
 
             else:
@@ -532,6 +459,7 @@ def consultar_wikidata(qids=None):
                     museo["latitud"] = latitud
                     museo["longitud"] = longitud
                     museo["coordenadas"] = coordenada_original
+                    museo["fuente_coordenadas"] = "Wikidata"
 
                 if website and not museo["website"]:
                     museo["website"] = website
@@ -540,10 +468,16 @@ def consultar_wikidata(qids=None):
         return list(museos_wikidata.values())
 
     except requests.exceptions.RequestException as error:
-        logger.error("No se pudo consultar Wikidata: %s", error)
+        logger.error(
+            "No se pudo consultar Wikidata: %s",
+            error,
+        )
 
     except (ValueError, KeyError, TypeError) as error:
-        logger.error("Error procesando Wikidata: %s", error)
+        logger.error(
+            "Error procesando Wikidata: %s",
+            error,
+        )
 
     return []
 
@@ -552,7 +486,7 @@ def obtener_datos_investigacion():
     """
     Carga el CSV y consulta Wikidata.
 
-    Los registros locales nunca dependen de que Wikidata responda.
+    Los registros locales no dependen de que Wikidata responda.
     """
 
     referencias = cargar_museos_csv()
@@ -590,7 +524,7 @@ def obtener_datos_investigacion():
             and referencia.get("longitud") is None
             and coordenadas_validas(
                 registro_wd.get("latitud"),
-                registro_wd.get("longitud")
+                registro_wd.get("longitud"),
             )
         ):
             referencia["latitud"] = registro_wd["latitud"]
@@ -603,9 +537,11 @@ def obtener_datos_investigacion():
             referencia["web"] = registro_wd.get("website")
 
         if not referencia.get("url_wikidata"):
-            referencia["url_wikidata"] = registro_wd.get("url_wikidata")
+            referencia["url_wikidata"] = registro_wd.get(
+                "url_wikidata"
+            )
 
-    # Los museos ya presentes en el CSV no se vuelven a agregar.
+    # No agregar nuevamente museos que ya están en el CSV.
     wikidata_adicional = [
         museo
         for museo in wikidata
@@ -614,12 +550,12 @@ def obtener_datos_investigacion():
 
     return {
         "referencias": referencias,
-        "wikidata": wikidata_adicional
+        "wikidata": wikidata_adicional,
     }
 
 
 def obtener_museos(datos=None):
-    """Devuelve el inventario local y los registros externos adicionales."""
+    """Devuelve el inventario local y los registros externos."""
 
     if datos is None:
         datos = obtener_datos_investigacion()
@@ -650,7 +586,7 @@ def obtener_estadisticas(datos=None):
         for museo in todos
         if coordenadas_validas(
             museo.get("latitud"),
-            museo.get("longitud")
+            museo.get("longitud"),
         )
     )
 
@@ -665,8 +601,9 @@ def obtener_estadisticas(datos=None):
     for museo in referencias:
         estado = museo.get(
             "estado_funcionamiento",
-            "Funcionamiento no confirmado"
+            "Funcionamiento no confirmado",
         )
+
         estados[estado] = estados.get(estado, 0) + 1
 
     return {
@@ -674,10 +611,12 @@ def obtener_estadisticas(datos=None):
         "referencias_riobamba": len(referencias),
         "registros_wikidata": len(wikidata),
         "museos_con_qid": identificados,
-        "museos_pendientes_qid": len(referencias) - identificados,
+        "museos_pendientes_qid": (
+            len(referencias) - identificados
+        ),
         "con_coordenadas": con_coordenadas,
         "sin_coordenadas": len(todos) - con_coordenadas,
         "con_pagina_web": con_website,
         "sin_pagina_web": len(todos) - con_website,
-        "estados_funcionamiento": estados
+        "estados_funcionamiento": estados,
     }
