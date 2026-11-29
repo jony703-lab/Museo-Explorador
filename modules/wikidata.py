@@ -1,4 +1,3 @@
-
 import logging
 import re
 import unicodedata
@@ -83,16 +82,25 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M004",
-        "qid": None,
+        "qid": "Q136269032",
         "canton": "Riobamba",
-        "nombre": "Museo de las Madres Conceptas",
-        "nombre_en": "Museum of Religious Art of the Conceptas",
+        "nombre": "Museo de Arte Religioso de la Concepción",
+        "nombre_en": "Museum of Religious Art of the Conception",
         "tipo": "Arte religioso",
         "direccion": "Argentinos entre España y Juan Larrea",
         "institucion": "Convento de la Concepción",
+        "latitud": -1.6700935,
+        "longitud": -78.6486319,
         "estado": "Funcionamiento no confirmado",
+        "fuente_url": (
+            "https://riobamba.com.ec/es-ec/chimborazo/"
+            "riobamba/museos/museo-madres-conceptas-riobamba-ab9d65fea"
+        ),
         "observaciones": (
-            "Existe información sobre la institución y el museo. "
+            "Ficha identificada en Wikidata: Q136269032. "
+            "La ficha contiene coordenadas, país Ecuador y "
+            "ubicación administrativa Riobamba. Las declaraciones "
+            "compartidas no muestran referencias. "
             "La atención al público actual debe verificarse."
         )
     },
@@ -178,6 +186,13 @@ def crear_museos_referencia():
 
     for datos in DATOS_MUSEOS:
         qid = datos.get("qid")
+        latitud = datos.get("latitud")
+        longitud = datos.get("longitud")
+
+        coordenadas = None
+
+        if latitud is not None and longitud is not None:
+            coordenadas = f"Point({longitud} {latitud})"
 
         museo = {
             "id_museo": datos["id"],
@@ -194,14 +209,14 @@ def crear_museos_referencia():
             "descripcion_es": None,
             "descripcion_en": None,
             "direccion": datos["direccion"],
-            "latitud": None,
-            "longitud": None,
-            "coordenadas": None,
+            "latitud": latitud,
+            "longitud": longitud,
+            "coordenadas": coordenadas,
             "tipo_museo": datos["tipo"],
             "institucion_relacionada": datos["institucion"],
             "website": None,
             "web": None,
-            "fuente_url": FUENTE_RIOBAMBA,
+            "fuente_url": datos.get("fuente_url", FUENTE_RIOBAMBA),
             "fuente_estado_url": None,
             "url_wikidata": (
                 f"https://www.wikidata.org/wiki/{qid}"
@@ -481,4 +496,5 @@ def obtener_estadisticas():
         "sin_pagina_web": len(wikidata) - con_pagina_web,
         "estados_funcionamiento": estados
     }
+
 
