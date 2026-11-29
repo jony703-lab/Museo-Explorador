@@ -1,15 +1,20 @@
-
 import pandas as pd
 
 
 def detectar_problemas(comparaciones):
     """
-    Analiza las comparaciones y detecta problemas
-    en los registros de museos.
+    Detecta posibles problemas en los registros de museos.
+    Los resultados son indicios que requieren revisión humana.
     """
+
+    if comparaciones is None:
+        return pd.DataFrame()
 
     if isinstance(comparaciones, list):
         comparaciones = pd.DataFrame(comparaciones)
+
+    if not isinstance(comparaciones, pd.DataFrame):
+        return pd.DataFrame()
 
     if comparaciones.empty:
         return pd.DataFrame()
@@ -20,12 +25,27 @@ def detectar_problemas(comparaciones):
 
         nombre = museo.get("museo_referencia", "Sin nombre")
         qid = museo.get("qid", "")
-        estado = museo.get("estado", "")
-        problemas = museo.get("problemas", "")
+        estado = str(museo.get("estado", ""))
+        problemas = str(museo.get("problemas", ""))
+        fuente = museo.get("fuente_externa", "")
         similitud = museo.get("similitud", 0)
 
+        if pd.isna(nombre):
+            nombre = "Sin nombre"
+
+        if pd.isna(qid):
+            qid = ""
+
+        if pd.isna(fuente):
+            fuente = ""
+
+        try:
+            similitud = float(similitud)
+        except (ValueError, TypeError):
+            similitud = 0
+
         # Caso 1: posible museo no encontrado
-        if "Posible ausencia" in str(estado):
+        if "Posible ausencia" in estado:
 
             propuestas.append({
                 "museo": nombre,
@@ -40,11 +60,12 @@ def detectar_problemas(comparaciones):
                     "Buscar otras denominaciones y comprobar "
                     "si el museo ya tiene un elemento en Wikidata."
                 ),
+                "fuente": fuente,
                 "similitud": similitud
             })
 
-        # Caso 2: museo registrado sin coordenadas
-        if "Sin coordenadas" in str(problemas):
+        # Caso 2: falta de coordenadas
+        if "Sin coordenadas" in problemas:
 
             propuestas.append({
                 "museo": nombre,
@@ -56,11 +77,12 @@ def detectar_problemas(comparaciones):
                     "Investigar su ubicación y verificar "
                     "una fuente fiable antes de proponerla."
                 ),
+                "fuente": fuente,
                 "similitud": similitud
             })
 
-        # Caso 3: museo sin página web
-        if "Sin página web" in str(problemas):
+        # Caso 3: falta de página web
+        if "Sin página web" in problemas:
 
             propuestas.append({
                 "museo": nombre,
@@ -72,10 +94,11 @@ def detectar_problemas(comparaciones):
                     "Buscar una página institucional u otra "
                     "fuente independiente. No inventar una URL."
                 ),
+                "fuente": fuente,
                 "similitud": similitud
             })
 
-        # Caso 4: coincidencia que requiere revisión
+        # Caso 4: coincidencia dudosa
         if 0 < similitud < 0.86:
 
             propuestas.append({
@@ -91,7 +114,9 @@ def detectar_problemas(comparaciones):
                     "Revisar nombres alternativos, ubicación "
                     "y fuentes antes de relacionar los registros."
                 ),
+                "fuente": fuente,
                 "similitud": similitud
             })
 
     return pd.DataFrame(propuestas)
+
