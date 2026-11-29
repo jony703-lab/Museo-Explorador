@@ -1,12 +1,11 @@
-
 import requests
 import re
 import unicodedata
 import logging
 
-# =====================================================
+
 # 1. CONFIGURACION
-# =====================================================
+
 
 ENDPOINT = "https://query.wikidata.org/sparql"
 
@@ -20,9 +19,9 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-# =====================================================
+
 # 2. MUSEOS DE REFERENCIA DE RIOBAMBA
-# =====================================================
+
 
 DATOS_MUSEOS = [
     (
@@ -143,9 +142,9 @@ def crear_museos_referencia():
 MUSEOS_RIOBAMBA = crear_museos_referencia()
 
 
-# =====================================================
+
 # 3. NORMALIZAR NOMBRES
-# =====================================================
+
 
 def normalizar(texto):
     """
@@ -171,9 +170,9 @@ def normalizar(texto):
     return texto.strip()
 
 
-# =====================================================
+
 # 4. CONSULTAR WIKIDATA
-# =====================================================
+
 
 def consultar_wikidata():
     """
@@ -289,9 +288,9 @@ def consultar_wikidata():
     return museos_wikidata
 
 
-# =====================================================
+
 # 5. COMBINAR MUSEOS DE RIOBAMBA Y WIKIDATA
-# =====================================================
+
 
 def obtener_museos():
     """
@@ -347,9 +346,9 @@ def obtener_museos():
     return museos_finales
 
 
-# =====================================================
+
 # 6. RESUMEN DE LOS RESULTADOS
-# =====================================================
+
 
 def obtener_estadisticas():
     """
