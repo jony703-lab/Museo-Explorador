@@ -1,8 +1,4 @@
 
-import re
-import unicodedata
-from difflib import SequenceMatcher
-
 import pandas as pd
 import streamlit as st
 
@@ -50,43 +46,27 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-def normalizar(texto):
-    if texto is None:
+def texto(valor):
+    if valor is None:
         return ""
 
-    texto = str(texto).lower().strip()
-    texto = unicodedata.normalize("NFD", texto)
+    try:
+        if pd.isna(valor):
+            return ""
+    except (TypeError, ValueError):
+        pass
 
-    texto = "".join(
-        caracter
-        for caracter in texto
-        if unicodedata.category(caracter) != "Mn"
-    )
-
-    texto = re.sub(r"[^a-z0-9 ]", " ", texto)
-    texto = re.sub(r"\s+", " ", texto)
-
-    return texto.strip()
+    return str(valor).strip()
 
 
 def obtener_nombre(fila):
     for columna in ["nombre_es", "nombre", "nombre_en"]:
-        valor = fila.get(columna)
+        valor = texto(fila.get(columna, ""))
 
-        if pd.notna(valor) and str(valor).strip():
-            return str(valor).strip()
+        if valor:
+            return valor
 
     return "Museo sin nombre"
-
-
-def calcular_similitud(nombre_a, nombre_b):
-    a = normalizar(nombre_a)
-    b = normalizar(nombre_b)
-
-    if not a or not b:
-        return 0
-
-    return SequenceMatcher(None, a, b).ratio()
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -95,6 +75,8 @@ def cargar_datos():
 
 
 def preparar_datos(df):
+
+    df = df.copy()
 
     columnas = {
         "nombre": "",
@@ -110,6 +92,8 @@ def preparar_datos(df):
         "website": "",
         "web": "",
         "estado_verificacion": "",
+        "estado_funcionamiento": "",
+        "observaciones": "",
         "origen_dato": "",
         "fuente_url": ""
     }
@@ -130,17 +114,14 @@ def preparar_datos(df):
         "website",
         "web",
         "estado_verificacion",
+        "estado_funcionamiento",
+        "observaciones",
         "origen_dato",
         "fuente_url"
     ]
 
     for columna in columnas_texto:
-        df[columna] = (
-            df[columna]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-        )
+        df[columna] = df[columna].apply(texto)
 
     df["nombre_es"] = df["nombre_es"].where(
         df["nombre_es"] != "",
@@ -197,50 +178,42 @@ def comparar_registros(referencias, wikidata):
 
     resultados = []
 
+    qids_conocidos = {
+        texto(qid)
+        for qid in referencias["qid"].tolist()
+        if texto(qid).startswith("Q")
+    }
+
     for _, referencia in referencias.iterrows():
 
         nombre_referencia = obtener_nombre(referencia)
-        qid_referencia = str(
-            referencia.get("qid", "") or ""
-        ).strip()
-
-        fuente = referencia.get("fuente_url", "")
+        qid_referencia = texto(referencia.get("qid", ""))
+        fuente = texto(referencia.get("fuente_url", ""))
 
         if qid_referencia:
 
-            coincidencia_qid = wikidata[
+            coincidencia = wikidata[
                 wikidata["qid"] == qid_referencia
             ]
 
-            if not coincidencia_qid.empty:
-
-                registro = coincidencia_qid.iloc[0]
-
-                resultados.append({
-                    "Museo de referencia": nombre_referencia,
-                    "Museo en Wikidata": obtener_nombre(registro),
-                    "QID": qid_referencia,
-                    "Enlace Wikidata": (
-                        f"https://www.wikidata.org/wiki/{qid_referencia}"
-                    ),
-                    "Similitud": 100.0,
-                    "Resultado": "QID identificado",
-                    "Fuente": fuente
-                })
-
+            if not coincidencia.empty:
+                nombre_wikidata = obtener_nombre(
+                    coincidencia.iloc[0]
+                )
             else:
+                nombre_wikidata = "Ficha identificada previamente"
 
-                resultados.append({
-                    "Museo de referencia": nombre_referencia,
-                    "Museo en Wikidata": "Ficha identificada previamente",
-                    "QID": qid_referencia,
-                    "Enlace Wikidata": (
-                        f"https://www.wikidata.org/wiki/{qid_referencia}"
-                    ),
-                    "Similitud": 100.0,
-                    "Resultado": "QID identificado; pendiente de contrastar",
-                    "Fuente": fuente
-                })
+            resultados.append({
+                "Museo de referencia": nombre_referencia,
+                "Museo en Wikidata": nombre_wikidata,
+                "QID": qid_referencia,
+                "Enlace Wikidata": (
+                    f"https://www.wikidata.org/wiki/{qid_referencia}"
+                ),
+                "Similitud": 100.0,
+                "Resultado": "QID identificado; pendiente de contrastar",
+                "Fuente": fuente
+            })
 
             continue
 
@@ -249,10 +222,29 @@ def comparar_registros(referencias, wikidata):
 
         for _, registro in wikidata.iterrows():
 
-            puntuacion = calcular_similitud(
-                nombre_referencia,
-                obtener_nombre(registro)
-            )
+            qid_candidato = texto(registro.get("qid", ""))
+
+            if qid_candidato and qid_candidato in qids_conocidos:
+                continue
+
+            nombre_candidato = obtener_nombre(registro)
+
+            if not nombre_candidato:
+                continue
+
+            nombre_a = nombre_referencia.casefold()
+            nombre_b = nombre_candidato.casefold()
+
+            if nombre_a == nombre_b:
+                puntuacion = 1.0
+            else:
+                from difflib import SequenceMatcher
+
+                puntuacion = SequenceMatcher(
+                    None,
+                    nombre_a,
+                    nombre_b
+                ).ratio()
 
             if puntuacion > mejor_puntuacion:
                 mejor_puntuacion = puntuacion
@@ -260,39 +252,23 @@ def comparar_registros(referencias, wikidata):
 
         if mejor is None:
 
-            resultados.append({
-                "Museo de referencia": nombre_referencia,
-                "Museo en Wikidata": "Sin coincidencia encontrada",
-                "QID": "",
-                "Enlace Wikidata": "",
-                "Similitud": 0,
-                "Resultado": "Pendiente de verificar",
-                "Fuente": fuente
-            })
+            nombre_wikidata = "Sin candidato disponible"
+            resultado = "Sin coincidencia encontrada"
 
         else:
 
-            if mejor_puntuacion >= 0.86:
-                estado = "Coincidencia probable"
-            elif mejor_puntuacion >= 0.65:
-                estado = "Coincidencia dudosa"
-            else:
-                estado = "Sin coincidencia clara"
+            nombre_wikidata = obtener_nombre(mejor)
+            resultado = "Candidato no verificado"
 
-            qid = str(mejor.get("qid", "") or "").strip()
-
-            resultados.append({
-                "Museo de referencia": nombre_referencia,
-                "Museo en Wikidata": obtener_nombre(mejor),
-                "QID": qid,
-                "Enlace Wikidata": (
-                    f"https://www.wikidata.org/wiki/{qid}"
-                    if qid else ""
-                ),
-                "Similitud": round(mejor_puntuacion * 100, 1),
-                "Resultado": estado,
-                "Fuente": fuente
-            })
+        resultados.append({
+            "Museo de referencia": nombre_referencia,
+            "Museo en Wikidata": nombre_wikidata,
+            "QID": "",
+            "Enlace Wikidata": "",
+            "Similitud": round(mejor_puntuacion * 100, 1),
+            "Resultado": resultado,
+            "Fuente": fuente
+        })
 
     return pd.DataFrame(resultados)
 
@@ -311,7 +287,7 @@ def mostrar_tabla_qid(datos):
     tabla["estado_verificacion"] = tabla.apply(
         lambda fila: (
             "Identificado"
-            if fila["qid"]
+            if texto(fila["qid"])
             else "Pendiente de identificar"
         ),
         axis=1
@@ -398,7 +374,6 @@ seccion = st.sidebar.radio(
 )
 
 st.sidebar.divider()
-
 st.sidebar.write("MUSEO DETECTIVE ECUADOR")
 st.sidebar.caption("Prototipo de investigación de datos abiertos")
 
@@ -421,26 +396,6 @@ if seccion == "Panel principal":
         wikidata["latitud"].notna()
         & wikidata["longitud"].notna()
     ).sum()
-
-    con_web = (
-        wikidata["website"].str.strip() != ""
-    ).sum()
-
-    coincidencias = 0
-    pendientes = 0
-
-    if not comparacion.empty:
-        coincidencias = comparacion[
-            "Resultado"
-        ].isin([
-            "QID identificado",
-            "QID identificado; pendiente de contrastar",
-            "Coincidencia probable"
-        ]).sum()
-
-        pendientes = (
-            comparacion["Resultado"] == "Pendiente de verificar"
-        ).sum()
 
     col1, col2, col3 = st.columns(3)
 
@@ -471,10 +426,8 @@ if seccion == "Panel principal":
 
     if total_wikidata == 0:
         st.warning(
-            "La consulta general no ha devuelto registros de Wikidata. "
-            "Esto no significa que los museos no existan en Wikidata. "
-            "Los QID identificados previamente se conservan en las "
-            "referencias externas."
+            "La consulta no ha devuelto registros de Wikidata. "
+            "Esto no demuestra que los museos estén ausentes."
         )
     else:
         st.success(
@@ -511,7 +464,6 @@ if seccion == "Panel principal":
     st.divider()
 
     st.subheader("Identificadores de los museos")
-
     mostrar_tabla_qid(referencias)
 
     st.download_button(
@@ -536,30 +488,34 @@ elif seccion == "Detective de museos":
         placeholder="Escribe el nombre de un museo..."
     )
 
+    origenes = sorted(
+        df["origen_dato"].replace(
+            "", "Sin procedencia"
+        ).unique().tolist()
+    )
+
     origen = st.selectbox(
         "Procedencia",
-        ["Todas"] + sorted(
-            df["origen_dato"].replace(
-                "", "Sin procedencia"
-            ).unique().tolist()
-        )
+        ["Todas"] + origenes
+    )
+
+    categorias_disponibles = sorted(
+        referencias["tipo_museo"].replace(
+            "", "Sin categoría"
+        ).unique().tolist()
     )
 
     categoria = st.selectbox(
         "Categoría",
-        ["Todas"] + sorted(
-            referencias["tipo_museo"].replace(
-                "", "Sin categoría"
-            ).unique().tolist()
-        )
+        ["Todas"] + categorias_disponibles
     )
 
     resultado = df.copy()
 
     if busqueda:
         mascara = resultado.apply(
-            lambda fila: busqueda.lower() in " ".join(
-                str(valor).lower()
+            lambda fila: busqueda.casefold() in " ".join(
+                str(valor).casefold()
                 for valor in fila.values
             ),
             axis=1
@@ -573,10 +529,11 @@ elif seccion == "Detective de museos":
         ]
 
     if categoria != "Todas":
+        categoria_real = (
+            "" if categoria == "Sin categoría" else categoria
+        )
         resultado = resultado[
-            resultado["tipo_museo"].replace(
-                "", "Sin categoría"
-            ) == categoria
+            resultado["tipo_museo"] == categoria_real
         ]
 
     st.metric("Resultados encontrados", len(resultado))
@@ -642,15 +599,15 @@ elif seccion == "Comparación de fuentes":
     st.title("Comparación de fuentes")
 
     st.write(
-        "El sistema compara los nombres de los candidatos externos "
-        "con los nombres encontrados en Wikidata y conserva los "
-        "identificadores previamente asociados."
+        "Comparación de referencias externas con registros "
+        "obtenidos de Wikidata."
     )
 
     st.info(
-        "La similitud de nombres es una aproximación automática. "
-        "No confirma por sí sola que dos registros representen "
-        "el mismo museo."
+        "La similitud de nombres es únicamente una pista de "
+        "investigación. No confirma que dos registros representen "
+        "el mismo museo. Los candidatos no verificados no reciben "
+        "un QID asociado."
     )
 
     col1, col2 = st.columns(2)
@@ -659,11 +616,8 @@ elif seccion == "Comparación de fuentes":
     col2.metric("Registros Wikidata", len(wikidata))
 
     if comparacion.empty:
-
         st.warning("No existen datos suficientes para comparar.")
-
     else:
-
         st.dataframe(
             comparacion,
             column_config={
@@ -677,10 +631,7 @@ elif seccion == "Comparación de fuentes":
         )
 
         st.subheader("Distribución de resultados")
-
-        resumen = comparacion["Resultado"].value_counts()
-
-        st.bar_chart(resumen)
+        st.bar_chart(comparacion["Resultado"].value_counts())
 
         st.download_button(
             "Descargar comparación",
@@ -695,15 +646,14 @@ elif seccion == "Información faltante":
     st.title("Detector de información faltante")
 
     st.write(
-        "Esta sección identifica aspectos que necesitan "
+        "Esta sección identifica propiedades que necesitan "
         "investigación adicional."
     )
 
     if wikidata.empty:
 
         st.warning(
-            "No hay registros de Wikidata disponibles para evaluar "
-            "sus propiedades. Primero debemos mejorar la consulta."
+            "No hay registros de Wikidata disponibles para evaluar."
         )
 
     else:
@@ -766,42 +716,28 @@ elif seccion == "Información faltante":
     st.subheader("Candidatos que necesitan verificación")
 
     if comparacion.empty:
-
         st.info("No hay resultados de comparación disponibles.")
-
     else:
-
-        sin_coincidencia = comparacion[
-            comparacion["Resultado"] == "Pendiente de verificar"
-        ]
-
-        dudosos = comparacion[
-            comparacion["Resultado"] == "Sin coincidencia clara"
+        pendientes = comparacion[
+            comparacion["Resultado"].isin([
+                "Candidato no verificado",
+                "Sin coincidencia encontrada"
+            ])
         ]
 
         st.write(
-            f"Hay {len(sin_coincidencia)} candidatos sin coincidencia "
-            "en los resultados actuales."
+            f"{len(pendientes)} candidatos requieren investigación."
         )
 
         st.dataframe(
-            sin_coincidencia,
+            pendientes,
             use_container_width=True,
             hide_index=True
         )
 
-        if not dudosos.empty:
-            st.subheader("Coincidencias que necesitan revisión")
-            st.dataframe(
-                dudosos,
-                use_container_width=True,
-                hide_index=True
-            )
-
     st.caption(
-        "Un candidato sin coincidencia no es necesariamente un museo "
-        "ausente de Wikidata. Puede existir con otro nombre, otra "
-        "clasificación o fuera del alcance de la consulta."
+        "Un candidato sin coincidencia no es necesariamente "
+        "un museo ausente de Wikidata."
     )
 
 
@@ -882,7 +818,7 @@ elif seccion == "Fuentes y metodología":
     2. Consulta de registros existentes en Wikidata.
     3. Incorporación de identificadores previamente investigados.
     4. Normalización y comparación de nombres.
-    5. Identificación de coincidencias probables y dudosas.
+    5. Identificación de candidatos que requieren revisión.
     6. Detección de propiedades sin información registrada.
     7. Revisión de fuentes antes de proponer cambios.
     """)
@@ -893,11 +829,11 @@ elif seccion == "Fuentes y metodología":
 
     st.write("""
     - Una coincidencia de nombre no constituye una verificación definitiva.
-    - Un QID identificado previamente debe conservarse aunque no aparezca
-      en la consulta general.
+    - Un QID identificado previamente debe conservarse.
     - Un registro sin coordenadas puede tener otros datos correctos.
     - Un candidato sin coincidencia debe investigarse manualmente.
     - Ninguna propuesta debe publicarse sin evidencia documental.
+    - El cierre de un museo no significa necesariamente el cierre de su inmueble.
     """)
 
     st.info(
