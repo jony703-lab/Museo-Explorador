@@ -6,12 +6,11 @@ from modules.wikidata import obtener_museos
 # CONFIGURACIÓN
 st.set_page_config(
     page_title="Museo Detective Ecuador",
-    page_icon="🏛️",
     layout="wide"
 )
 
 # ENCABEZADO
-st.title("🏛️ MUSEO DETECTIVE ECUADOR")
+st.title(" MUSEO DETECTIVE ECUADOR")
 st.subheader("Explora los museos del Ecuador mediante Wikidata")
 
 st.write("""
@@ -52,7 +51,7 @@ try:
     st.divider()
 
     # BUSCADOR
-    st.header("🔎 Buscar museos")
+    st.header(" Buscar museos")
 
     busqueda = st.text_input(
         "Escribe el nombre del museo:"
@@ -72,7 +71,7 @@ try:
         df_filtrado = df_filtrado[mascara]
 
     # TABLA
-    st.header("📊 Base de datos de museos")
+    st.header(" Base de datos de museos")
 
     st.dataframe(
         df_filtrado,
@@ -86,7 +85,7 @@ try:
     csv = df_filtrado.to_csv(index=False).encode("utf-8-sig")
 
     st.download_button(
-        label="📥 Descargar información CSV",
+        label=" Descargar información CSV",
         data=csv,
         file_name="museos_ecuador.csv",
         mime="text/csv"
