@@ -1,6 +1,5 @@
-from pathlib import Path
 
-code = r'''import logging
+import logging
 import re
 import unicodedata
 
@@ -8,6 +7,17 @@ import requests
 
 
 ENDPOINT = "https://query.wikidata.org/sparql"
+TIMEOUT = 45
+
+HEADERS = {
+    "Accept": "application/sparql-results+json",
+    "User-Agent": (
+        "MuseoDetectiveEcuador/1.0 "
+        "(prototipo de investigación cultural)"
+    )
+}
+
+logger = logging.getLogger(__name__)
 
 FUENTE_RIOBAMBA = (
     "https://riobamba.com.ec/es-ec/chimborazo/"
@@ -30,31 +40,20 @@ FUENTE_PEDRO_VICENTE = (
     "museo-de-ciencias-naturales"
 )
 
-HEADERS = {
-    "Accept": "application/sparql-results+json",
-    "User-Agent": (
-        "MuseoDetectiveEcuador/1.0 "
-        "(prototipo educativo)"
-    )
-}
-
-TIMEOUT = 60
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
+FUENTE_CONCEPCION = (
+    "https://riobamba.com.ec/es-ec/chimborazo/"
+    "riobamba/museos/museo-madres-conceptas-riobamba-ab9d65fea"
+)
 
 ESTADOS_FUNCIONAMIENTO = [
     "Abierto o en funcionamiento",
+    "Ya no funciona como museo",
     "Cerrado temporalmente",
     "Cerrado permanentemente",
     "Funcionamiento no confirmado",
     "Estado histórico desconocido"
 ]
 
-
-# Los QID que aparecen como None todavía no han sido identificados
-# de manera suficientemente segura en Wikidata.
 DATOS_MUSEOS = [
     {
         "id": "M001",
@@ -62,10 +61,14 @@ DATOS_MUSEOS = [
         "canton": "Riobamba",
         "nombre": "Museo y Centro Cultural de Riobamba",
         "nombre_en": "Riobamba Museum and Cultural Center",
+        "nombres_alternativos": [],
         "tipo": "Historia y arqueología",
-        "direccion": "Calle Veloz, entre Juan Montalvo y Carabobo",
+        "direccion": (
+            "Calle Veloz, entre Juan Montalvo y Carabobo"
+        ),
         "institucion": "GAD Provincial de Chimborazo",
         "estado": "Funcionamiento no confirmado",
+        "fuente_url": FUENTE_RIOBAMBA,
         "observaciones": (
             "Verificar funcionamiento y horarios actuales."
         )
@@ -76,38 +79,45 @@ DATOS_MUSEOS = [
         "canton": "Riobamba",
         "nombre": "Museo del Tren del Hielo",
         "nombre_en": "Ice Train Museum",
+        "nombres_alternativos": [],
         "tipo": "Historia ferroviaria",
         "direccion": (
             "Estación del Tren de Riobamba, "
             "calle Carabobo y avenida Daniel León Borja"
         ),
         "institucion": "Sistema ferroviario",
-        "estado": "Cerrado permanentemente",
+        "estado": "Ya no funciona como museo",
         "fuente_url": FUENTE_MUSEO_TREN,
         "evidencia_estado": (
-            "Información aportada por el usuario: el espacio ya no "
-            "funciona como museo y actualmente se utiliza para "
-            "ventas artesanales. Según el testimonio, el cambio "
-            "está relacionado con el cese de operaciones del tren "
-            "y el fallecimiento del último hielero. Se refiere al "
-            "funcionamiento como museo, no necesariamente al "
-            "cierre del inmueble."
+            "Información aportada por el usuario: el espacio "
+            "ya no funciona como museo y actualmente se utiliza "
+            "para ventas artesanales. Según el testimonio, el "
+            "cambio está relacionado con el cese de operaciones "
+            "del tren y el fallecimiento del último hielero. "
+            "Esto no demuestra que el inmueble haya cerrado."
         ),
         "observaciones": (
-            "El estado se basa en información de campo aportada "
-            "por el usuario. Conviene verificar y documentar "
-            "públicamente el uso actual del espacio."
+            "Estado basado en información de campo aportada "
+            "por el usuario. Se necesita una fuente pública "
+            "actualizada para documentar el cambio de uso."
         )
     },
     {
         "id": "M003",
         "qid": None,
         "canton": "Riobamba",
-        "nombre": "Museo Arqueológico y Etnográfico Paquita de Jaramillo",
-        "nombre_en": (
-            "Paquita de Jaramillo Archaeological and "
-            "Ethnographic Museum"
+        "nombre": (
+            "Museo Arqueológico y Etnográfico "
+            "Paquita de Jaramillo"
         ),
+        "nombre_en": (
+            "Paquita de Jaramillo Archaeological "
+            "and Ethnographic Museum"
+        ),
+        "nombres_alternativos": [
+            "Museo Antropológico y Etnográfico "
+            "Paquita de Jaramillo"
+        ],
         "tipo": "Arqueología, antropología y etnografía",
         "direccion": "Calle 10 de Agosto y Rocafuerte",
         "institucion": (
@@ -117,38 +127,44 @@ DATOS_MUSEOS = [
         "estado": "Abierto o en funcionamiento",
         "fuente_url": FUENTE_PAQUITA,
         "evidencia_estado": (
-            "El usuario informa que el museo sigue activo y funciona "
+            "El usuario informa que el museo sigue activo "
             "en la sede de la Casa de la Cultura Ecuatoriana, "
             "Núcleo de Chimborazo."
         ),
         "observaciones": (
-            "La ubicación e institución relacionada se han "
-            "identificado; falta confirmar el QID propio del museo "
-            "y verificar horarios actuales."
+            "Falta confirmar el QID propio del museo y "
+            "verificar los horarios actuales."
         )
     },
     {
         "id": "M004",
         "qid": "Q136269032",
         "canton": "Riobamba",
-        "nombre": "Museo de Arte Religioso de la Concepción",
-        "nombre_en": "Museum of Religious Art of the Conception",
+        "nombre": (
+            "Museo de Arte Religioso de la Concepción"
+        ),
+        "nombre_en": (
+            "Museum of Religious Art of the Conception"
+        ),
+        "nombres_alternativos": [
+            "Museo de las Madres Conceptas",
+            "Museo de la Concepción"
+        ],
         "tipo": "Arte religioso",
-        "direccion": "Argentinos entre España y Juan Larrea",
+        "direccion": (
+            "Argentinos entre España y Juan Larrea"
+        ),
         "institucion": "Convento de la Concepción",
         "latitud": -1.6700935,
         "longitud": -78.6486319,
         "estado": "Funcionamiento no confirmado",
-        "fuente_url": (
-            "https://riobamba.com.ec/es-ec/chimborazo/"
-            "riobamba/museos/museo-madres-conceptas-riobamba-ab9d65fea"
-        ),
+        "fuente_url": FUENTE_CONCEPCION,
         "observaciones": (
             "Ficha identificada en Wikidata: Q136269032. "
-            "La ficha contiene coordenadas, país Ecuador y "
-            "ubicación administrativa Riobamba. Las declaraciones "
-            "compartidas no muestran referencias. La atención "
-            "al público actual debe verificarse."
+            "Se han identificado coordenadas, país y "
+            "ubicación administrativa. Las declaraciones "
+            "compartidas no mostraban referencias. "
+            "La atención actual debe verificarse."
         )
     },
     {
@@ -156,10 +172,13 @@ DATOS_MUSEOS = [
         "qid": None,
         "canton": "Riobamba",
         "nombre": (
-            "Museo de Ciencias Naturales y Arqueología del "
-            "Colegio Pedro Vicente Maldonado"
+            "Museo de Ciencias Naturales y Arqueología "
+            "del Colegio Pedro Vicente Maldonado"
         ),
         "nombre_en": "Pedro Vicente Maldonado School Museum",
+        "nombres_alternativos": [
+            "Museo del Colegio Pedro Vicente Maldonado"
+        ],
         "tipo": "Ciencias naturales y arqueología",
         "direccion": (
             "Primera Constituyente 24-50, "
@@ -171,16 +190,15 @@ DATOS_MUSEOS = [
         "estado": "Funcionamiento no confirmado",
         "fuente_url": FUENTE_PEDRO_VICENTE,
         "evidencia_estado": (
-            "No se ha confirmado públicamente un cierre definitivo. "
-            "El usuario aclara que la información sobre el local "
-            "de ventas artesanales correspondía al Museo del Tren "
-            "del Hielo, no a este museo."
+            "No se ha confirmado públicamente un cierre "
+            "definitivo. La información sobre el local de "
+            "ventas artesanales corresponde al Museo del "
+            "Tren del Hielo, no a este museo."
         ),
         "observaciones": (
-            "El usuario reporta que el museo cuenta con buena "
-            "infraestructura. Existen referencias públicas que "
-            "lo siguen identificando como museo, pero eso no "
-            "confirma por sí solo que actualmente esté abierto."
+            "El usuario reporta que el museo cuenta con "
+            "buena infraestructura. Las referencias públicas "
+            "no confirman por sí solas que esté abierto."
         )
     },
     {
@@ -189,8 +207,11 @@ DATOS_MUSEOS = [
         "canton": "Riobamba",
         "nombre": "Casa Museo de la Ciudad",
         "nombre_en": "City House Museum",
+        "nombres_alternativos": [],
         "tipo": "Arte e historia",
-        "direccion": "Primera Constituyente y Eugenio Espejo",
+        "direccion": (
+            "Primera Constituyente y Eugenio Espejo"
+        ),
         "institucion": "GAD Municipal de Riobamba",
         "estado": "Funcionamiento no confirmado",
         "observaciones": (
@@ -203,8 +224,11 @@ DATOS_MUSEOS = [
         "canton": "Riobamba",
         "nombre": "Museo de Piedra de Riobamba",
         "nombre_en": "Stone Museum",
+        "nombres_alternativos": [],
         "tipo": "Patrimonio histórico",
-        "direccion": "Junto a la Catedral, calles Orozco y 5 de Junio",
+        "direccion": (
+            "Junto a la Catedral, calles Orozco y 5 de Junio"
+        ),
         "institucion": "Administración actual por confirmar",
         "estado": "Funcionamiento no confirmado",
         "observaciones": (
@@ -224,6 +248,7 @@ DATOS_MUSEOS = [
         "nombre_en": (
             "Galapagos 11th Armored Cavalry Military Museum"
         ),
+        "nombres_alternativos": [],
         "tipo": "Historia militar",
         "direccion": "Avenida de los Héroes de Tapi 3656",
         "institucion": (
@@ -231,8 +256,8 @@ DATOS_MUSEOS = [
         ),
         "estado": "Funcionamiento no confirmado",
         "observaciones": (
-            "La información turística indica atención mediante "
-            "llamada previa. Confirmar disponibilidad actual."
+            "La información turística indica atención "
+            "mediante llamada previa. Confirmar disponibilidad."
         )
     },
     {
@@ -241,6 +266,7 @@ DATOS_MUSEOS = [
         "canton": "Punín",
         "nombre": "Museo Paleontológico de Punín",
         "nombre_en": "Punin Paleontological Museum",
+        "nombres_alternativos": [],
         "tipo": "Paleontología y arqueología",
         "direccion": "Centro de la parroquia Punín",
         "institucion": "Administración actual por confirmar",
@@ -250,6 +276,46 @@ DATOS_MUSEOS = [
         )
     }
 ]
+
+
+def normalizar(texto):
+    """
+    Convierte un texto a minúsculas, sin tildes
+    y sin signos especiales.
+    """
+
+    if texto is None:
+        return ""
+
+    texto = str(texto).lower().strip()
+    texto = unicodedata.normalize("NFD", texto)
+
+    texto = "".join(
+        caracter
+        for caracter in texto
+        if unicodedata.category(caracter) != "Mn"
+    )
+
+    texto = re.sub(r"[^a-z0-9 ]", " ", texto)
+    texto = re.sub(r"\s+", " ", texto)
+
+    return texto.strip()
+
+
+def obtener_nombres_comparables(museo):
+    """
+    Devuelve el nombre principal y los nombres alternativos
+    normalizados de un museo.
+    """
+
+    nombres = [museo.get("nombre", "")]
+    nombres.extend(museo.get("nombres_alternativos", []))
+
+    return {
+        normalizar(nombre)
+        for nombre in nombres
+        if normalizar(nombre)
+    }
 
 
 def crear_museos_referencia():
@@ -272,34 +338,56 @@ def crear_museos_referencia():
             "provincia": "Chimborazo",
             "canton": datos["canton"],
             "parroquia": (
-                "Punín" if datos["canton"] == "Punín" else None
+                "Punín"
+                if datos["canton"] == "Punín"
+                else None
             ),
             "nombre": datos["nombre"],
             "nombre_es": datos["nombre"],
-            "nombre_en": datos["nombre_en"],
+            "nombre_en": datos.get("nombre_en"),
+            "nombres_alternativos": (
+                datos.get("nombres_alternativos", [])
+            ),
             "descripcion_es": None,
             "descripcion_en": None,
-            "direccion": datos["direccion"],
+            "direccion": datos.get("direccion"),
             "latitud": latitud,
             "longitud": longitud,
             "coordenadas": coordenadas,
-            "tipo_museo": datos["tipo"],
-            "institucion_relacionada": datos["institucion"],
+            "tipo_museo": datos.get("tipo"),
+            "institucion_relacionada": (
+                datos.get("institucion")
+            ),
             "website": None,
             "web": None,
-            "fuente_url": datos.get("fuente_url", FUENTE_RIOBAMBA),
-            "fuente_estado_url": datos.get("fuente_estado_url"),
+            "fuente_url": datos.get(
+                "fuente_url",
+                FUENTE_RIOBAMBA
+            ),
+            "fuente_estado_url": datos.get(
+                "fuente_estado_url"
+            ),
             "url_wikidata": (
                 f"https://www.wikidata.org/wiki/{qid}"
-                if qid else None
+                if qid
+                else None
             ),
             "estado_verificacion": (
                 "Coincidencia identificada en Wikidata"
-                if qid else "Pendiente de verificación"
+                if qid
+                else "Pendiente de verificación"
             ),
-            "estado_funcionamiento": datos["estado"],
-            "evidencia_estado": datos.get("evidencia_estado"),
-            "observaciones": datos["observaciones"],
+            "estado_funcionamiento": datos.get(
+                "estado",
+                "Funcionamiento no confirmado"
+            ),
+            "evidencia_estado": datos.get(
+                "evidencia_estado"
+            ),
+            "observaciones": datos.get(
+                "observaciones",
+                ""
+            ),
             "ultima_verificacion": None,
             "origen_dato": "Referencia externa"
         }
@@ -310,25 +398,6 @@ def crear_museos_referencia():
 
 
 MUSEOS_RIOBAMBA = crear_museos_referencia()
-
-
-def normalizar(texto):
-    if texto is None:
-        return ""
-
-    texto = str(texto).lower().strip()
-    texto = unicodedata.normalize("NFD", texto)
-
-    texto = "".join(
-        caracter
-        for caracter in texto
-        if unicodedata.category(caracter) != "Mn"
-    )
-
-    texto = re.sub(r"[^a-z0-9 ]", " ", texto)
-    texto = re.sub(r"\s+", " ", texto)
-
-    return texto.strip()
 
 
 CONSULTA_MUSEOS = """
@@ -354,12 +423,22 @@ LIMIT 1000
 
 
 def extraer_coordenadas(valor):
+    """
+    Recibe una coordenada de Wikidata con formato:
+    Point(longitud latitud).
+
+    Devuelve una tupla (latitud, longitud).
+    """
+
     if not valor:
         return None, None
 
     patron = (
-        r"Point\(\s*(-?\d+(?:\.\d+)?)"
-        r"\s+(-?\d+(?:\.\d+)?)\s*\)"
+        r"Point\(\s*"
+        r"(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"
+        r"\s+"
+        r"(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"
+        r"\s*\)"
     )
 
     coincidencia = re.search(patron, valor)
@@ -367,19 +446,29 @@ def extraer_coordenadas(valor):
     if not coincidencia:
         return None, None
 
-    longitud = float(coincidencia.group(1))
-    latitud = float(coincidencia.group(2))
-
-    if not (-180 <= longitud <= 180):
+    try:
+        longitud = float(coincidencia.group(1))
+        latitud = float(coincidencia.group(2))
+    except (ValueError, TypeError):
         return None, None
 
-    if not (-90 <= latitud <= 90):
+    if not -180 <= longitud <= 180:
+        return None, None
+
+    if not -90 <= latitud <= 90:
         return None, None
 
     return latitud, longitud
 
 
 def consultar_wikidata():
+    """
+    Consulta museos de Ecuador registrados en Wikidata.
+
+    Esta consulta solo encuentra elementos clasificados
+    como museos. No representa un inventario completo.
+    """
+
     try:
         respuesta = requests.get(
             ENDPOINT,
@@ -450,6 +539,7 @@ def consultar_wikidata():
                 "nombre": nombre,
                 "nombre_es": nombre,
                 "nombre_en": None,
+                "nombres_alternativos": [],
                 "descripcion_es": None,
                 "descripcion_en": None,
                 "direccion": None,
@@ -463,8 +553,12 @@ def consultar_wikidata():
                 "fuente_url": item_url,
                 "fuente_estado_url": None,
                 "url_wikidata": item_url,
-                "estado_verificacion": "Registro encontrado en Wikidata",
-                "estado_funcionamiento": "Funcionamiento no confirmado",
+                "estado_verificacion": (
+                    "Registro encontrado en Wikidata"
+                ),
+                "estado_funcionamiento": (
+                    "Funcionamiento no confirmado"
+                ),
                 "evidencia_estado": None,
                 "observaciones": (
                     "El registro de Wikidata no confirma "
@@ -489,18 +583,34 @@ def consultar_wikidata():
         )
 
     except requests.exceptions.HTTPError as error:
-        logger.error("Error HTTP de Wikidata: %s", error)
+        logger.error(
+            "Error HTTP de Wikidata: %s",
+            error
+        )
 
     except requests.exceptions.RequestException as error:
-        logger.error("Error de conexión con Wikidata: %s", error)
+        logger.error(
+            "Error de conexión con Wikidata: %s",
+            error
+        )
 
     except (ValueError, KeyError, TypeError) as error:
-        logger.error("Error procesando la respuesta: %s", error)
+        logger.error(
+            "Error procesando la respuesta de Wikidata: %s",
+            error
+        )
 
     return []
 
 
 def obtener_datos_investigacion():
+    """
+    Combina el inventario de referencia con Wikidata.
+
+    Evita duplicados por QID y por coincidencia exacta
+    de nombre normalizado o alias conocido.
+    """
+
     referencias = [
         dict(museo)
         for museo in MUSEOS_RIOBAMBA
@@ -508,19 +618,50 @@ def obtener_datos_investigacion():
 
     wikidata = consultar_wikidata()
 
-    # Evita repetir en la lista los QID que ya están en las
-    # referencias manuales de Riobamba.
     qids_referencia = {
-        museo["qid"]
+        museo.get("qid")
         for museo in referencias
         if museo.get("qid")
     }
 
-    wikidata_filtrado = [
-        museo
-        for museo in wikidata
-        if museo.get("qid") not in qids_referencia
-    ]
+    nombres_referencia = {}
+
+    for museo in referencias:
+        for nombre in obtener_nombres_comparables(museo):
+            nombres_referencia.setdefault(
+                nombre,
+                museo
+            )
+
+    wikidata_filtrado = []
+
+    for museo_wd in wikidata:
+        qid = museo_wd.get("qid")
+
+        if qid in qids_referencia:
+            continue
+
+        nombre_wd = normalizar(
+            museo_wd.get("nombre")
+        )
+
+        referencia = nombres_referencia.get(nombre_wd)
+
+        if referencia is not None:
+            if not referencia.get("qid"):
+                referencia["qid"] = qid
+                referencia["url_wikidata"] = (
+                    museo_wd.get("url_wikidata")
+                )
+                referencia["estado_verificacion"] = (
+                    "Coincidencia por nombre pendiente "
+                    "de revisión humana"
+                )
+
+            qids_referencia.add(qid)
+            continue
+
+        wikidata_filtrado.append(museo_wd)
 
     return {
         "referencias": referencias,
@@ -528,25 +669,41 @@ def obtener_datos_investigacion():
     }
 
 
-def obtener_museos():
-    datos = obtener_datos_investigacion()
+def obtener_museos(datos=None):
+    """
+    Devuelve el inventario local y los registros adicionales
+    encontrados en Wikidata.
 
-    return (
-        datos["referencias"]
-        + datos["wikidata"]
-    )
+    Puede recibir datos ya consultados para evitar
+    repetir la solicitud.
+    """
+
+    if datos is None:
+        datos = obtener_datos_investigacion()
+
+    referencias = datos.get("referencias", [])
+    wikidata = datos.get("wikidata", [])
+
+    return referencias + wikidata
 
 
-def obtener_estadisticas():
-    datos = obtener_datos_investigacion()
+def obtener_estadisticas(datos=None):
+    """
+    Calcula estadísticas del inventario.
+    Puede reutilizar una consulta previa.
+    """
 
-    referencias = datos["referencias"]
-    wikidata = datos["wikidata"]
+    if datos is None:
+        datos = obtener_datos_investigacion()
+
+    referencias = datos.get("referencias", [])
+    wikidata = datos.get("wikidata", [])
 
     todos = referencias + wikidata
 
     con_coordenadas = sum(
-        1 for museo in todos
+        1
+        for museo in todos
         if (
             museo.get("latitud") is not None
             and museo.get("longitud") is not None
@@ -554,7 +711,8 @@ def obtener_estadisticas():
     )
 
     con_pagina_web = sum(
-        1 for museo in todos
+        1
+        for museo in todos
         if museo.get("website") or museo.get("web")
     )
 
@@ -569,7 +727,8 @@ def obtener_estadisticas():
         estados[estado] = estados.get(estado, 0) + 1
 
     identificados = sum(
-        1 for museo in referencias
+        1
+        for museo in referencias
         if museo.get("qid")
     )
 
@@ -578,16 +737,12 @@ def obtener_estadisticas():
         "referencias_riobamba": len(referencias),
         "registros_wikidata": len(wikidata),
         "museos_con_qid": identificados,
-        "museos_pendientes_qid": len(referencias) - identificados,
+        "museos_pendientes_qid": (
+            len(referencias) - identificados
+        ),
         "con_coordenadas": con_coordenadas,
         "sin_coordenadas": len(todos) - con_coordenadas,
         "con_pagina_web": con_pagina_web,
         "sin_pagina_web": len(todos) - con_pagina_web,
         "estados_funcionamiento": estados
     }
-'''
-
-path = Path("/mnt/data/wikidata.py")
-path.write_text(code, encoding="utf-8")
-print(f"Archivo creado: {path}")
-print(f"Líneas: {len(code.splitlines())}")
