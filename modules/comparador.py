@@ -1,4 +1,3 @@
-
 import re
 import unicodedata
 from difflib import SequenceMatcher
@@ -7,6 +6,8 @@ import pandas as pd
 
 
 UMBRAL_SIMILITUD = 0.86
+
+MAX_CANDIDATOS = 5
 
 
 def normalizar_nombre(nombre):
@@ -25,7 +26,8 @@ def normalizar_nombre(nombre):
     nombre = unicodedata.normalize("NFD", nombre)
 
     nombre = "".join(
-        letra for letra in nombre
+        letra
+        for letra in nombre
         if unicodedata.category(letra) != "Mn"
     )
 
@@ -42,7 +44,7 @@ def similitud(nombre1, nombre2):
     b = normalizar_nombre(nombre2)
 
     if not a or not b:
-        return 0
+        return 0.0
 
     return SequenceMatcher(None, a, b).ratio()
 
@@ -51,6 +53,7 @@ def obtener_valor(registro, *campos):
     """Obtiene el primer campo disponible y no vacío."""
 
     for campo in campos:
+
         valor = registro.get(campo)
 
         if valor is None:
@@ -72,7 +75,15 @@ def obtener_nombres(registro):
     """Obtiene el nombre principal y sus nombres alternativos."""
 
     nombres = [
-        obtener_valor(registro, "nombre_es", "nombre")
+        obtener_valor(
+            registro,
+            "nombre_es",
+            "nombre"
+        ),
+        obtener_valor(
+            registro,
+            "nombre_en"
+        )
     ]
 
     alternativos = registro.get(
@@ -97,9 +108,8 @@ def localidad_incompatible(referencia, candidato):
     """
     Compara campos geográficos equivalentes.
 
-    Solo descarta un candidato cuando ambos registros
-    contienen un valor explícito y contradictorio
-    para el mismo campo geográfico.
+    Descarta un candidato solamente cuando existen
+    valores explícitos y contradictorios.
     """
 
     campos = (
@@ -112,6 +122,7 @@ def localidad_incompatible(referencia, candidato):
     )
 
     for campo in campos:
+
         valor_referencia = normalizar_nombre(
             obtener_valor(referencia, campo)
         )
@@ -149,12 +160,25 @@ def convertir_registros(datos):
     return []
 
 
+def calcular_mejor_similitud(nombres_referencia, nombres_candidato):
+    """Calcula la mejor similitud entre dos conjuntos de nombres."""
+
+    if not nombres_referencia or not nombres_candidato:
+        return 0.0
+
+    return max(
+        similitud(nombre_a, nombre_b)
+        for nombre_a in nombres_referencia
+        for nombre_b in nombres_candidato
+    )
+
+
 def comparar_museos(referencias, registros_wikidata):
     """
     Compara museos de referencia con registros de Wikidata.
 
-    No asigna QID automáticamente por coincidencia de nombres.
-    Toda posible identificación requiere revisión humana.
+    No asigna QID automáticamente.
+    Las coincidencias son candidatos que requieren revisión humana.
     """
 
     referencias = convertir_registros(referencias)
@@ -179,9 +203,24 @@ def comparar_museos(referencias, registros_wikidata):
             "nombre"
         ) or "Sin nombre"
 
-        qid_propio = obtener_valor(museo, "qid")
+        qid_propio = obtener_valor(
+            museo,
+            "qid"
+        )
 
-        # Los QID previamente identificados se conservan.
+        fuente = obtener_valor(
+            museo,
+            "fuente_url",
+            "url"
+        )
+
+        origen = obtener_valor(
+            museo,
+            "fuente",
+            "origen_dato"
+        )
+
+        # Conservar identificaciones existentes.
         if qid_propio:
 
             resultados.append({
@@ -191,25 +230,16 @@ def comparar_museos(referencias, registros_wikidata):
                 "similitud": 1.0,
                 "estado": "Identificado en Wikidata",
                 "problemas": "",
-                "fuente_externa": obtener_valor(
-                    museo,
-                    "fuente_url",
-                    "url"
-                ),
-                "fuente": obtener_valor(
-                    museo,
-                    "fuente",
-                    "origen_dato"
-                )
+                "fuente_externa": fuente,
+                "fuente": origen,
+                "candidatos": []
             })
 
             continue
 
         nombres_referencia = obtener_nombres(museo)
 
-        mejor_coincidencia = None
-        mejor_puntaje = 0
-        coincidencia_exacta = False
+        candidatos = []
 
         for registro in registros_wikidata:
 
@@ -218,9 +248,12 @@ def comparar_museos(referencias, registros_wikidata):
                 "qid"
             )
 
+            # No comparar contra una entidad ya asignada
+            # a otro museo del inventario.
             if (
                 qid_candidato
-                and str(qid_candidato).strip() in qids_conocidos
+                and str(qid_candidato).strip()
+                in qids_conocidos
             ):
                 continue
 
@@ -232,42 +265,58 @@ def comparar_museos(referencias, registros_wikidata):
             if not nombres_candidato:
                 continue
 
-            # La coincidencia exacta solo genera un candidato.
-            if nombres_referencia & nombres_candidato:
-
-                mejor_coincidencia = registro
-                mejor_puntaje = 1.0
-                coincidencia_exacta = True
-                break
-
-            puntaje = max(
-                similitud(nombre_a, nombre_b)
-                for nombre_a in nombres_referencia
-                for nombre_b in nombres_candidato
+            puntaje = calcular_mejor_similitud(
+                nombres_referencia,
+                nombres_candidato
             )
 
-            if puntaje > mejor_puntaje:
-                mejor_puntaje = puntaje
-                mejor_coincidencia = registro
+            if puntaje <= 0:
+                continue
 
-        if mejor_coincidencia:
+            candidatos.append({
+                "nombre": obtener_valor(
+                    registro,
+                    "nombre_es",
+                    "nombre"
+                ),
+                "qid_candidato": qid_candidato,
+                "similitud": round(puntaje, 3),
+                "url_wikidata": obtener_valor(
+                    registro,
+                    "url_wikidata"
+                ),
+                "fuente": obtener_valor(
+                    registro,
+                    "fuente_url"
+                )
+            })
 
-            nombre_candidato = obtener_valor(
-                mejor_coincidencia,
-                "nombre_es",
-                "nombre"
-            )
+        # Ordenar los candidatos por similitud.
+        candidatos.sort(
+            key=lambda candidato: candidato["similitud"],
+            reverse=True
+        )
 
-            # No se presenta el QID como una identificación.
-            qid = ""
+        candidatos = candidatos[:MAX_CANDIDATOS]
 
-            if coincidencia_exacta:
+        if candidatos:
+
+            mejor = candidatos[0]
+
+            nombre_candidato = mejor["nombre"]
+            mejor_puntaje = mejor["similitud"]
+
+            # El QID del candidato se conserva separado.
+            # Nunca se asigna al campo qid del museo local.
+            qid_candidato = mejor["qid_candidato"]
+
+            if mejor_puntaje == 1.0:
 
                 estado = "Candidato por nombre exacto"
 
                 problemas = (
-                    "Coincidencia nominal. Verificar identidad, "
-                    "ubicación y referencias antes de asociar."
+                    "Coincidencia nominal exacta. "
+                    "Verificar identidad, ubicación e institución."
                 )
 
             elif mejor_puntaje >= UMBRAL_SIMILITUD:
@@ -275,8 +324,8 @@ def comparar_museos(referencias, registros_wikidata):
                 estado = "Candidato de alta similitud"
 
                 problemas = (
-                    "Similitud elevada, pero no demuestra "
-                    "que sea la misma institución."
+                    "Existe una similitud elevada, pero no "
+                    "demuestra que sea la misma institución."
                 )
 
             else:
@@ -284,40 +333,35 @@ def comparar_museos(referencias, registros_wikidata):
                 estado = "Candidato de baja similitud"
 
                 problemas = (
-                    "Nombre parecido. No existe identificación "
-                    "confirmada."
+                    "Existe un nombre parecido, pero la "
+                    "coincidencia es insuficiente."
                 )
 
         else:
 
             nombre_candidato = ""
-            qid = ""
-            mejor_puntaje = 0
+            mejor_puntaje = 0.0
+            qid_candidato = ""
 
             estado = "Sin candidato encontrado"
 
             problemas = (
-                "No se encontró un registro que permita "
-                "proponer una identificación."
+                "No se encontró una coincidencia entre "
+                "los registros consultados. Esto no demuestra "
+                "que el museo no exista en Wikidata."
             )
 
         resultados.append({
             "museo_referencia": nombre,
             "museo_wikidata": nombre_candidato,
-            "qid": qid,
+            "qid": "",
+            "qid_candidato": qid_candidato,
             "similitud": round(mejor_puntaje, 3),
             "estado": estado,
             "problemas": problemas,
-            "fuente_externa": obtener_valor(
-                museo,
-                "fuente_url",
-                "url"
-            ),
-            "fuente": obtener_valor(
-                museo,
-                "fuente",
-                "origen_dato"
-            )
+            "fuente_externa": fuente,
+            "fuente": origen,
+            "candidatos": candidatos
         })
 
     return pd.DataFrame(resultados)
