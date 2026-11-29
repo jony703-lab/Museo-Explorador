@@ -4,21 +4,13 @@ import pandas as pd
 from modules.wikidata import obtener_museos
 
 
-# =====================================================
-# 1. CONFIGURACION DE LA APLICACION
-# =====================================================
-
 st.set_page_config(
     page_title="Museo Detective Ecuador",
     layout="wide"
 )
 
 
-# =====================================================
-# 2. ESTILO Y ENCABEZADO
-# =====================================================
-
-st.title(" MUSEO DETECTIVE ECUADOR")
+st.title("MUSEO DETECTIVE ECUADOR")
 
 st.subheader(
     "Descubrimos lo que los datos todavía no cuentan"
@@ -35,67 +27,90 @@ st.write(
 st.divider()
 
 
-# =====================================================
-# 3. CARGAR INFORMACION
-# =====================================================
-
 @st.cache_data(ttl=3600, show_spinner=False)
 def cargar_datos():
-
     datos = obtener_museos()
-
     return pd.DataFrame(datos)
 
 
 try:
 
-    with st.spinner(" Investigando registros de museos..."):
-
+    with st.spinner("Investigando registros de museos..."):
         df = cargar_datos()
 
     if df.empty:
-
-        st.warning(
-            "No se encontraron registros para mostrar."
-        )
-
+        st.warning("No se encontraron registros para mostrar.")
         st.stop()
 
+    # Preparar la estructura de los datos
 
-    # =================================================
-    # 4. PREPARAR LOS DATOS
-    # =================================================
+    columnas_predeterminadas = {
+        "nombre_es": "",
+        "nombre": "",
+        "nombre_en": "",
+        "qid": "",
+        "provincia": "",
+        "canton": "",
+        "tipo_museo": "",
+        "latitud": None,
+        "longitud": None,
+        "website": "",
+        "web": "",
+        "estado_verificacion": "",
+        "origen_dato": ""
+    }
+
+    for columna, valor in columnas_predeterminadas.items():
+        if columna not in df.columns:
+            df[columna] = valor
+
+    df["nombre_es"] = (
+        df["nombre_es"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    df["nombre_es"] = df["nombre_es"].where(
+        df["nombre_es"] != "",
+        df["nombre"].fillna("").astype(str)
+    )
 
     columnas_texto = [
         "nombre_es",
+        "nombre_en",
+        "qid",
         "provincia",
         "canton",
         "tipo_museo",
-        "origen_dato",
-        "estado_verificacion"
+        "website",
+        "web",
+        "estado_verificacion",
+        "origen_dato"
     ]
 
     for columna in columnas_texto:
+        df[columna] = (
+            df[columna]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
 
-        if columna in df.columns:
-
-            df[columna] = df[columna].fillna("No disponible")
+    df["website"] = df["website"].where(
+        df["website"] != "",
+        df["web"]
+    )
 
     for columna in ["latitud", "longitud"]:
+        df[columna] = pd.to_numeric(
+            df[columna],
+            errors="coerce"
+        )
 
-        if columna in df.columns:
+    # Panel de investigación
 
-            df[columna] = pd.to_numeric(
-                df[columna],
-                errors="coerce"
-            )
-
-
-    # =================================================
-    # 5. PANEL DE ESTADISTICAS
-    # =================================================
-
-    st.header(" Panel de investigación")
+    st.header("Panel de investigación")
 
     total = len(df)
 
@@ -107,67 +122,49 @@ try:
         df["origen_dato"] == "Ruta turistica de Riobamba"
     ).sum()
 
-    coordenadas = df["latitud"].notna().sum()
+    con_coordenadas = (
+        df["latitud"].notna()
+        & df["longitud"].notna()
+    ).sum()
 
-    paginas_web = df["website"].notna().sum()
+    con_pagina_web = (
+        df["website"].str.strip() != ""
+    ).sum()
 
     col1, col2, col3, col4, col5 = st.columns(5)
 
-    col1.metric(
-        "Total de registros",
-        total
-    )
-
-    col2.metric(
-        "Wikidata",
-        int(wikidata)
-    )
-
-    col3.metric(
-        "Referencias externas",
-        int(referencias)
-    )
-
-    col4.metric(
-        "Con coordenadas",
-        int(coordenadas)
-    )
-
-    col5.metric(
-        "Con página web",
-        int(paginas_web)
-    )
+    col1.metric("Total de registros", total)
+    col2.metric("Wikidata", int(wikidata))
+    col3.metric("Referencias externas", int(referencias))
+    col4.metric("Con coordenadas", int(con_coordenadas))
+    col5.metric("Con página web", int(con_pagina_web))
 
     st.caption(
-        "Los registros de referencia no representan "
-        "necesariamente elementos verificados de Wikidata."
+        "Los registros de referencia son candidatos de investigación. "
+        "No representan necesariamente elementos verificados de Wikidata."
     )
 
     st.divider()
 
+    # Buscador y filtros
 
-    # =================================================
-    # 6. BUSCADOR Y FILTROS
-    # =================================================
-
-    st.header("🔍 Explorador de museos")
+    st.header("Explorador de museos")
 
     col_busqueda, col_origen = st.columns(2)
 
     with col_busqueda:
-
         busqueda = st.text_input(
             "Buscar por nombre, ubicación o categoría",
             placeholder="Ejemplo: Museo Paleontológico"
         )
 
     with col_origen:
-
-        opciones_origen = [
-            "Todos",
-            "Wikidata",
-            "Ruta turistica de Riobamba"
-        ]
+        opciones_origen = ["Todos"] + sorted(
+            df["origen_dato"]
+            .replace("", "Sin procedencia")
+            .unique()
+            .tolist()
+        )
 
         origen = st.selectbox(
             "Filtrar por procedencia",
@@ -177,9 +174,10 @@ try:
     col_categoria, col_coordenadas = st.columns(2)
 
     with col_categoria:
-
         categorias = sorted(
-            df["tipo_museo"].dropna().astype(str).unique()
+            categoria
+            for categoria in df["tipo_museo"].unique()
+            if categoria
         )
 
         categoria = st.selectbox(
@@ -188,7 +186,6 @@ try:
         )
 
     with col_coordenadas:
-
         filtro_coordenadas = st.selectbox(
             "Ubicación geográfica",
             [
@@ -198,24 +195,18 @@ try:
             ]
         )
 
-
-    # =================================================
-    # 7. APLICAR FILTROS
-    # =================================================
+    # Aplicar filtros
 
     df_filtrado = df.copy()
 
     if busqueda:
 
         columnas_busqueda = [
-            columna for columna in [
-                "nombre_es",
-                "nombre_en",
-                "provincia",
-                "canton",
-                "tipo_museo"
-            ]
-            if columna in df_filtrado.columns
+            "nombre_es",
+            "nombre_en",
+            "provincia",
+            "canton",
+            "tipo_museo"
         ]
 
         mascara = df_filtrado[
@@ -231,20 +222,20 @@ try:
 
         df_filtrado = df_filtrado[mascara]
 
-
     if origen != "Todos":
 
+        origen_real = (
+            "" if origen == "Sin procedencia" else origen
+        )
+
         df_filtrado = df_filtrado[
-            df_filtrado["origen_dato"] == origen
+            df_filtrado["origen_dato"] == origen_real
         ]
 
-
     if categoria != "Todas":
-
         df_filtrado = df_filtrado[
             df_filtrado["tipo_museo"] == categoria
         ]
-
 
     if filtro_coordenadas == "Con coordenadas":
 
@@ -260,17 +251,13 @@ try:
             | df_filtrado["longitud"].isna()
         ]
 
-
     st.write(
-        f"**Resultados encontrados: {len(df_filtrado)}**"
+        f"Resultados encontrados: {len(df_filtrado)}"
     )
 
+    # Tabla de museos
 
-    # =================================================
-    # 8. TABLA DE MUSEOS
-    # =================================================
-
-    st.subheader(" Base de datos")
+    st.subheader("Base de datos")
 
     columnas_mostrar = [
         "nombre_es",
@@ -285,23 +272,17 @@ try:
         "origen_dato"
     ]
 
-    columnas_disponibles = [
-        columna for columna in columnas_mostrar
-        if columna in df_filtrado.columns
-    ]
-
     st.dataframe(
-        df_filtrado[columnas_disponibles],
+        df_filtrado[columnas_mostrar],
         use_container_width=True,
         hide_index=True
     )
 
-    # 9. MAPA DE MUSEOS
-
+    # Mapa de museos
 
     st.divider()
 
-    st.header(" Mapa de museos")
+    st.header("Mapa de museos")
 
     df_mapa = df_filtrado.dropna(
         subset=["latitud", "longitud"]
@@ -312,13 +293,12 @@ try:
         st.map(
             df_mapa,
             latitude="latitud",
-            longitude="longitud",
-            size=20
+            longitude="longitud"
         )
 
         st.caption(
-            "El mapa muestra solamente registros con "
-            "coordenadas geográficas disponibles."
+            "El mapa muestra únicamente los registros "
+            "que tienen coordenadas disponibles."
         )
 
     else:
@@ -329,7 +309,7 @@ try:
             "Estos registros permanecen visibles en la tabla."
         )
 
-    # 10. DETECTAR DATOS FALTANTES
+    # Información pendiente de investigar
 
     st.divider()
 
@@ -341,8 +321,7 @@ try:
     ]
 
     sin_web = df_filtrado[
-        df_filtrado["website"].isna()
-        | (df_filtrado["website"].astype(str).str.strip() == "")
+        df_filtrado["website"].str.strip() == ""
     ]
 
     col_a, col_b = st.columns(2)
@@ -367,7 +346,7 @@ try:
     with col_b:
 
         st.metric(
-            "Sin página web en Wikidata",
+            "Sin página web registrada",
             len(sin_web)
         )
 
@@ -381,11 +360,17 @@ try:
                 hide_index=True
             )
 
-    # 11. DESCARGAR INFORMACION
+    st.caption(
+        "La ausencia de una página web en estos datos no demuestra "
+        "que el museo carezca de sitio web. Es información pendiente "
+        "de verificar."
+    )
+
+    # Exportar información
 
     st.divider()
 
-    st.header(" Exportar información")
+    st.header("Exportar información")
 
     csv = df_filtrado.to_csv(
         index=False
@@ -408,10 +393,6 @@ except Exception as error:
     st.exception(error)
 
 
-
-# 12. PIE DE PAGINA
-
-
 st.divider()
 
 st.caption(
@@ -419,5 +400,4 @@ st.caption(
     "Prototipo de investigación de datos abiertos. "
     "Fuentes: Wikidata y directorio turístico de Riobamba."
 )
-
 
