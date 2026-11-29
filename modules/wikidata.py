@@ -1,4 +1,3 @@
-
 import logging
 import re
 import unicodedata
@@ -54,11 +53,13 @@ ESTADOS_FUNCIONAMIENTO = [
     "Estado histórico desconocido"
 ]
 
+
 DATOS_MUSEOS = [
     {
         "id": "M001",
         "qid": "Q142328752",
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": "Museo y Centro Cultural de Riobamba",
         "nombre_en": "Riobamba Museum and Cultural Center",
         "nombres_alternativos": [],
@@ -77,6 +78,7 @@ DATOS_MUSEOS = [
         "id": "M002",
         "qid": None,
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": "Museo del Tren del Hielo",
         "nombre_en": "Ice Train Museum",
         "nombres_alternativos": [],
@@ -106,6 +108,7 @@ DATOS_MUSEOS = [
         "id": "M003",
         "qid": None,
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": (
             "Museo Arqueológico y Etnográfico "
             "Paquita de Jaramillo"
@@ -140,9 +143,8 @@ DATOS_MUSEOS = [
         "id": "M004",
         "qid": "Q136269032",
         "canton": "Riobamba",
-        "nombre": (
-            "Museo de Arte Religioso de la Concepción"
-        ),
+        "parroquia": None,
+        "nombre": "Museo de Arte Religioso de la Concepción",
         "nombre_en": (
             "Museum of Religious Art of the Conception"
         ),
@@ -161,16 +163,18 @@ DATOS_MUSEOS = [
         "fuente_url": FUENTE_CONCEPCION,
         "observaciones": (
             "Ficha identificada en Wikidata: Q136269032. "
-            "Se han identificado coordenadas, país y "
-            "ubicación administrativa. Las declaraciones "
-            "compartidas no mostraban referencias. "
-            "La atención actual debe verificarse."
+            "Nombre principal: Museo de Arte Religioso de la "
+            "Concepción. También conocido como Museo de las "
+            "Madres Conceptas. Las declaraciones compartidas "
+            "no mostraban referencias. La atención actual "
+            "debe verificarse."
         )
     },
     {
         "id": "M005",
         "qid": None,
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": (
             "Museo de Ciencias Naturales y Arqueología "
             "del Colegio Pedro Vicente Maldonado"
@@ -205,6 +209,7 @@ DATOS_MUSEOS = [
         "id": "M006",
         "qid": "Q142330358",
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": "Casa Museo de la Ciudad",
         "nombre_en": "City House Museum",
         "nombres_alternativos": [],
@@ -222,6 +227,7 @@ DATOS_MUSEOS = [
         "id": "M007",
         "qid": "Q142329942",
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": "Museo de Piedra de Riobamba",
         "nombre_en": "Stone Museum",
         "nombres_alternativos": [],
@@ -241,6 +247,7 @@ DATOS_MUSEOS = [
         "id": "M008",
         "qid": "Q142329841",
         "canton": "Riobamba",
+        "parroquia": None,
         "nombre": (
             "Museo Militar de la Caballería Blindada "
             "N.º 11 Galápagos"
@@ -263,7 +270,8 @@ DATOS_MUSEOS = [
     {
         "id": "M009",
         "qid": "Q142329474",
-        "canton": "Punín",
+        "canton": "Riobamba",
+        "parroquia": "Punín",
         "nombre": "Museo Paleontológico de Punín",
         "nombre_en": "Punin Paleontological Museum",
         "nombres_alternativos": [],
@@ -272,7 +280,9 @@ DATOS_MUSEOS = [
         "institucion": "Administración actual por confirmar",
         "estado": "Funcionamiento no confirmado",
         "observaciones": (
-            "Verificar horarios y atención al público."
+            "Ubicado en la parroquia Punín, cantón Riobamba, "
+            "provincia de Chimborazo. Verificar horarios "
+            "y atención al público."
         )
     }
 ]
@@ -309,7 +319,14 @@ def obtener_nombres_comparables(museo):
     """
 
     nombres = [museo.get("nombre", "")]
-    nombres.extend(museo.get("nombres_alternativos", []))
+
+    alternativos = museo.get("nombres_alternativos", [])
+
+    if isinstance(alternativos, str):
+        alternativos = [alternativos]
+
+    if isinstance(alternativos, (list, tuple, set)):
+        nombres.extend(alternativos)
 
     return {
         normalizar(nombre)
@@ -319,9 +336,12 @@ def obtener_nombres_comparables(museo):
 
 
 def crear_museos_referencia():
+    """Construye los registros locales del inventario."""
+
     museos = []
 
     for datos in DATOS_MUSEOS:
+
         qid = datos.get("qid")
         latitud = datos.get("latitud")
         longitud = datos.get("longitud")
@@ -337,11 +357,7 @@ def crear_museos_referencia():
             "pais": "Ecuador",
             "provincia": "Chimborazo",
             "canton": datos["canton"],
-            "parroquia": (
-                "Punín"
-                if datos["canton"] == "Punín"
-                else None
-            ),
+            "parroquia": datos.get("parroquia"),
             "nombre": datos["nombre"],
             "nombre_es": datos["nombre"],
             "nombre_en": datos.get("nombre_en"),
@@ -373,7 +389,7 @@ def crear_museos_referencia():
                 else None
             ),
             "estado_verificacion": (
-                "Coincidencia identificada en Wikidata"
+                "Identificado en Wikidata"
                 if qid
                 else "Pendiente de verificación"
             ),
@@ -466,7 +482,8 @@ def consultar_wikidata():
     Consulta museos de Ecuador registrados en Wikidata.
 
     Esta consulta solo encuentra elementos clasificados
-    como museos. No representa un inventario completo.
+    como museos según la estructura consultada.
+    No representa un inventario completo de museos.
     """
 
     try:
@@ -481,6 +498,7 @@ def consultar_wikidata():
         )
 
         respuesta.raise_for_status()
+
         datos = respuesta.json()
 
         resultados = (
@@ -492,6 +510,7 @@ def consultar_wikidata():
         qids_vistos = set()
 
         for resultado in resultados:
+
             item_url = (
                 resultado.get("item", {})
                 .get("value", "")
@@ -607,8 +626,11 @@ def obtener_datos_investigacion():
     """
     Combina el inventario de referencia con Wikidata.
 
-    Evita duplicados por QID y por coincidencia exacta
-    de nombre normalizado o alias conocido.
+    Evita duplicados por QID, pero no asigna identificadores
+    automáticamente por coincidencia de nombres.
+
+    Los registros adicionales permanecen disponibles
+    para la comparación y revisión humana.
     """
 
     referencias = [
@@ -619,46 +641,20 @@ def obtener_datos_investigacion():
     wikidata = consultar_wikidata()
 
     qids_referencia = {
-        museo.get("qid")
+        str(museo.get("qid")).strip()
         for museo in referencias
         if museo.get("qid")
     }
 
-    nombres_referencia = {}
-
-    for museo in referencias:
-        for nombre in obtener_nombres_comparables(museo):
-            nombres_referencia.setdefault(
-                nombre,
-                museo
-            )
-
     wikidata_filtrado = []
 
     for museo_wd in wikidata:
-        qid = museo_wd.get("qid")
 
-        if qid in qids_referencia:
-            continue
+        qid = str(
+            museo_wd.get("qid") or ""
+        ).strip()
 
-        nombre_wd = normalizar(
-            museo_wd.get("nombre")
-        )
-
-        referencia = nombres_referencia.get(nombre_wd)
-
-        if referencia is not None:
-            if not referencia.get("qid"):
-                referencia["qid"] = qid
-                referencia["url_wikidata"] = (
-                    museo_wd.get("url_wikidata")
-                )
-                referencia["estado_verificacion"] = (
-                    "Coincidencia por nombre pendiente "
-                    "de revisión humana"
-                )
-
-            qids_referencia.add(qid)
+        if qid and qid in qids_referencia:
             continue
 
         wikidata_filtrado.append(museo_wd)
@@ -690,6 +686,7 @@ def obtener_museos(datos=None):
 def obtener_estadisticas(datos=None):
     """
     Calcula estadísticas del inventario.
+
     Puede reutilizar una consulta previa.
     """
 
@@ -719,6 +716,7 @@ def obtener_estadisticas(datos=None):
     estados = {}
 
     for museo in referencias:
+
         estado = museo.get(
             "estado_funcionamiento",
             "Funcionamiento no confirmado"
