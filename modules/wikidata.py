@@ -28,8 +28,6 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-# ESTADOS DE FUNCIONAMIENTO
-
 ESTADOS_FUNCIONAMIENTO = [
     "Abierto o en funcionamiento",
     "Cerrado temporalmente",
@@ -39,11 +37,10 @@ ESTADOS_FUNCIONAMIENTO = [
 ]
 
 
-# MUSEOS DE REFERENCIA
-
 DATOS_MUSEOS = [
     {
         "id": "M001",
+        "qid": "Q142328752",
         "canton": "Riobamba",
         "nombre": "Museo y Centro Cultural de Riobamba",
         "nombre_en": "Riobamba Museum and Cultural Center",
@@ -55,6 +52,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M002",
+        "qid": None,
         "canton": "Riobamba",
         "nombre": "Museo del Tren del Hielo",
         "nombre_en": "Ice Train Museum",
@@ -70,6 +68,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M003",
+        "qid": None,
         "canton": "Riobamba",
         "nombre": "Museo Arqueológico y Etnográfico Paquita de Jaramillo",
         "nombre_en": "Paquita de Jaramillo Archaeological and Ethnographic Museum",
@@ -84,6 +83,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M004",
+        "qid": None,
         "canton": "Riobamba",
         "nombre": "Museo de las Madres Conceptas",
         "nombre_en": "Museum of Religious Art of the Conceptas",
@@ -98,6 +98,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M005",
+        "qid": None,
         "canton": "Riobamba",
         "nombre": "Museo de Ciencias Naturales y Arqueología del Colegio Pedro Vicente Maldonado",
         "nombre_en": "Pedro Vicente Maldonado School Museum",
@@ -116,6 +117,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M006",
+        "qid": "Q142330358",
         "canton": "Riobamba",
         "nombre": "Casa Museo de la Ciudad",
         "nombre_en": "City House Museum",
@@ -127,6 +129,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M007",
+        "qid": "Q142329942",
         "canton": "Riobamba",
         "nombre": "Museo de Piedra de Riobamba",
         "nombre_en": "Stone Museum",
@@ -142,6 +145,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M008",
+        "qid": "Q142329841",
         "canton": "Riobamba",
         "nombre": "Museo Militar de la Caballería Blindada N.º 11 Galápagos",
         "nombre_en": "Galapagos 11th Armored Cavalry Military Museum",
@@ -156,6 +160,7 @@ DATOS_MUSEOS = [
     },
     {
         "id": "M009",
+        "qid": "Q142329474",
         "canton": "Punin",
         "nombre": "Museo Paleontológico de Punín",
         "nombre_en": "Punin Paleontological Museum",
@@ -172,9 +177,11 @@ def crear_museos_referencia():
     museos = []
 
     for datos in DATOS_MUSEOS:
+        qid = datos.get("qid")
+
         museo = {
             "id_museo": datos["id"],
-            "qid": None,
+            "qid": qid,
             "pais": "Ecuador",
             "provincia": "Chimborazo",
             "canton": datos["canton"],
@@ -196,8 +203,14 @@ def crear_museos_referencia():
             "web": None,
             "fuente_url": FUENTE_RIOBAMBA,
             "fuente_estado_url": None,
-            "url_wikidata": None,
-            "estado_verificacion": "Pendiente de verificación",
+            "url_wikidata": (
+                f"https://www.wikidata.org/wiki/{qid}"
+                if qid else None
+            ),
+            "estado_verificacion": (
+                "Coincidencia identificada en Wikidata"
+                if qid else "Pendiente de verificación"
+            ),
             "estado_funcionamiento": datos["estado"],
             "evidencia_estado": None,
             "observaciones": datos["observaciones"],
@@ -212,8 +225,6 @@ def crear_museos_referencia():
 
 MUSEOS_RIOBAMBA = crear_museos_referencia()
 
-
-# NORMALIZACIÓN
 
 def normalizar(texto):
     if texto is None:
@@ -233,8 +244,6 @@ def normalizar(texto):
 
     return texto.strip()
 
-
-# CONSULTA A WIKIDATA
 
 CONSULTA_MUSEOS = """
 SELECT DISTINCT ?item ?itemLabel ?coord ?website
@@ -403,8 +412,6 @@ def consultar_wikidata():
     return []
 
 
-# DATOS SEPARADOS POR FUENTE
-
 def obtener_datos_investigacion():
     referencias = [
         dict(museo)
@@ -419,8 +426,6 @@ def obtener_datos_investigacion():
     }
 
 
-# FUNCIÓN COMPATIBLE CON EL CÓDIGO ANTERIOR
-
 def obtener_museos():
     datos = obtener_datos_investigacion()
 
@@ -429,8 +434,6 @@ def obtener_museos():
         + datos["wikidata"]
     )
 
-
-# ESTADÍSTICAS
 
 def obtener_estadisticas():
     datos = obtener_datos_investigacion()
@@ -461,13 +464,21 @@ def obtener_estadisticas():
 
         estados[estado] = estados.get(estado, 0) + 1
 
+    identificados = sum(
+        1 for museo in referencias
+        if museo.get("qid")
+    )
+
     return {
         "total": len(referencias) + len(wikidata),
         "referencias_riobamba": len(referencias),
         "registros_wikidata": len(wikidata),
+        "museos_con_qid": identificados,
+        "museos_pendientes_qid": len(referencias) - identificados,
         "con_coordenadas": con_coordenadas,
         "sin_coordenadas": len(wikidata) - con_coordenadas,
         "con_pagina_web": con_pagina_web,
         "sin_pagina_web": len(wikidata) - con_pagina_web,
         "estados_funcionamiento": estados
     }
+
