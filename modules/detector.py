@@ -1,3 +1,4 @@
+
 import pandas as pd
 
 
@@ -9,8 +10,10 @@ ESTADOS_VALIDOS = {
     "Cerrado temporalmente",
     "Cerrado permanentemente",
     "Funcionamiento no confirmado",
-    "Estado histórico desconocido"
+    "Estado histórico desconocido",
 }
+
+UMBRAL_SIMILITUD = 0.86
 
 
 def valor_valido(valor):
@@ -29,7 +32,7 @@ def valor_valido(valor):
 
 
 def convertir_registros(datos):
-    """Convierte listas o DataFrames en una lista de diccionarios."""
+    """Convierte listas o DataFrames en diccionarios."""
 
     if datos is None:
         return []
@@ -65,12 +68,23 @@ def coordenadas_validas(latitud, longitud):
     )
 
 
+def obtener_valor(museo, *campos):
+    """Obtiene el primer campo disponible."""
+
+    for campo in campos:
+        valor = museo.get(campo)
+
+        if valor_valido(valor):
+            return valor
+
+    return ""
+
+
 def detectar_problemas(comparaciones):
     """
     Detecta problemas en la comparación de museos.
 
-    Los resultados son indicios que requieren revisión humana.
-    No asigna identificadores automáticamente.
+    Los hallazgos son indicios que requieren revisión humana.
     """
 
     registros = convertir_registros(comparaciones)
@@ -82,24 +96,21 @@ def detectar_problemas(comparaciones):
 
     for museo in registros:
 
-        nombre = museo.get(
+        nombre = obtener_valor(
+            museo,
             "museo_referencia",
-            "Sin nombre"
-        )
+            "nombre",
+        ) or "Sin nombre"
 
-        qid = museo.get("qid", "")
+        qid = obtener_valor(museo, "qid")
         estado = str(museo.get("estado", ""))
         problemas = str(museo.get("problemas", ""))
-        fuente = museo.get("fuente_externa", "")
 
-        if not valor_valido(nombre):
-            nombre = "Sin nombre"
-
-        if not valor_valido(qid):
-            qid = ""
-
-        if not valor_valido(fuente):
-            fuente = ""
+        fuente = obtener_valor(
+            museo,
+            "fuente_externa",
+            "fuente",
+        )
 
         similitud = museo.get("similitud")
 
@@ -108,23 +119,53 @@ def detectar_problemas(comparaciones):
         except (ValueError, TypeError):
             similitud = None
 
-        if "Posible ausencia" in estado:
+        # Museos sin identificación confirmada.
+        if (
+            not valor_valido(qid)
+            and estado in {
+                "Sin candidato encontrado",
+                "Sin coincidencia",
+                "Posible ausencia",
+            }
+        ):
             propuestas.append({
                 "museo": nombre,
                 "qid": "",
                 "tipo": "Posible elemento sin identificar",
                 "prioridad": "Alta",
                 "hallazgo": (
-                    "No se encontró una coincidencia segura "
-                    "en los registros consultados. Esto no "
-                    "demuestra que el elemento no exista."
+                    "No se encontró una coincidencia entre los "
+                    "registros consultados. Esto no demuestra "
+                    "que el museo no exista en Wikidata."
                 ),
                 "accion": (
-                    "Buscar otras denominaciones y comprobar "
-                    "si el museo ya tiene una entidad en Wikidata."
+                    "Buscar otras denominaciones, revisar fuentes "
+                    "y comprobar si existe una entidad equivalente."
                 ),
                 "fuente": fuente,
-                "similitud": similitud
+                "similitud": similitud,
+            })
+
+        # Candidatos que requieren revisión.
+        if estado in {
+            "Candidato por nombre exacto",
+            "Candidato de alta similitud",
+        }:
+            propuestas.append({
+                "museo": nombre,
+                "qid": "",
+                "tipo": "Candidato pendiente de verificación",
+                "prioridad": "Alta",
+                "hallazgo": (
+                    "Se encontró un posible registro relacionado, "
+                    "pero todavía no se ha confirmado su identidad."
+                ),
+                "accion": (
+                    "Comparar dirección, institución, historia "
+                    "y fuentes antes de confirmar la relación."
+                ),
+                "fuente": fuente,
+                "similitud": similitud,
             })
 
         if "Sin coordenadas" in problemas:
@@ -137,11 +178,11 @@ def detectar_problemas(comparaciones):
                     "El registro no tiene coordenadas completas."
                 ),
                 "accion": (
-                    "Investigar su ubicación y verificar "
-                    "una fuente fiable antes de proponerla."
+                    "Investigar su ubicación y verificar una "
+                    "fuente fiable antes de proponer coordenadas."
                 ),
                 "fuente": fuente,
-                "similitud": similitud
+                "similitud": similitud,
             })
 
         if "Sin página web" in problemas:
@@ -158,12 +199,12 @@ def detectar_problemas(comparaciones):
                     "fuente independiente."
                 ),
                 "fuente": fuente,
-                "similitud": similitud
+                "similitud": similitud,
             })
 
         if (
             similitud is not None
-            and 0 < similitud < 0.86
+            and 0 < similitud < UMBRAL_SIMILITUD
         ):
             propuestas.append({
                 "museo": nombre,
@@ -179,7 +220,7 @@ def detectar_problemas(comparaciones):
                     "y fuentes antes de relacionar los registros."
                 ),
                 "fuente": fuente,
-                "similitud": similitud
+                "similitud": similitud,
             })
 
     return pd.DataFrame(propuestas)
@@ -190,8 +231,6 @@ def detectar_estado_funcionamiento(museos):
     Analiza el estado de funcionamiento de los museos.
 
     No confirma cierres automáticamente.
-    Los testimonios y observaciones se presentan como evidencia
-    aportada o indicios pendientes de verificación.
     """
 
     registros = convertir_registros(museos)
@@ -203,41 +242,36 @@ def detectar_estado_funcionamiento(museos):
 
     for museo in registros:
 
-        nombre = museo.get(
+        nombre = obtener_valor(
+            museo,
             "nombre_es",
-            museo.get("nombre", "Sin nombre")
-        )
+            "nombre",
+        ) or "Sin nombre"
 
-        estado = museo.get(
+        estado = obtener_valor(
+            museo,
             "estado_funcionamiento",
-            ESTADO_NO_CONFIRMADO
+        ) or ESTADO_NO_CONFIRMADO
+
+        observaciones = obtener_valor(
+            museo,
+            "observaciones",
+        ) or "No existen observaciones registradas."
+
+        evidencia = obtener_valor(
+            museo,
+            "evidencia_estado",
+        ) or "Sin evidencia específica registrada."
+
+        fuente = obtener_valor(
+            museo,
+            "fuente_estado_url",
+            "fuente_url",
+            "url_fuente",
         )
-
-        observaciones = museo.get("observaciones", "")
-        evidencia = museo.get("evidencia_estado", "")
-        fuente = museo.get("fuente_estado_url", "")
-
-        if not valor_valido(nombre):
-            nombre = "Sin nombre"
-
-        if not valor_valido(estado):
-            estado = ESTADO_NO_CONFIRMADO
 
         if estado not in ESTADOS_VALIDOS:
             estado = ESTADO_NO_CONFIRMADO
-
-        if not valor_valido(observaciones):
-            observaciones = (
-                "No existen observaciones registradas."
-            )
-
-        if not valor_valido(evidencia):
-            evidencia = (
-                "Sin evidencia específica registrada."
-            )
-
-        if not valor_valido(fuente):
-            fuente = ""
 
         if estado == "Ya no funciona como museo":
 
@@ -250,9 +284,8 @@ def detectar_estado_funcionamiento(museos):
             )
 
             accion = (
-                "Investigar el cambio de uso, conservar la "
-                "distinción entre inmueble e institución y "
-                "buscar evidencia documental."
+                "Investigar el cambio de uso y buscar evidencia "
+                "documental que confirme esta situación."
             )
 
         elif estado == "Cerrado permanentemente":
@@ -282,7 +315,7 @@ def detectar_estado_funcionamiento(museos):
                 "si el museo volvió a funcionar."
             )
 
-        elif estado == "Funcionamiento no confirmado":
+        elif estado == ESTADO_NO_CONFIRMADO:
 
             prioridad = "Media"
 
@@ -330,13 +363,14 @@ def detectar_estado_funcionamiento(museos):
             "estado_funcionamiento": estado,
             "prioridad": prioridad,
             "hallazgo": hallazgo,
+            "accion": accion,
             "observaciones": observaciones,
             "evidencia": evidencia,
             "fuente": fuente,
             "estado_identificacion": museo.get(
                 "estado_identificacion",
-                "Sin información"
-            )
+                "Sin información",
+            ),
         })
 
     return pd.DataFrame(resultados)
@@ -347,7 +381,7 @@ def detectar_informacion_faltante(museos):
     Detecta campos importantes que faltan en los registros.
 
     Un campo vacío representa información pendiente,
-    no un error ni una prueba de inexistencia.
+    no una prueba de inexistencia.
     """
 
     registros = convertir_registros(museos)
@@ -360,32 +394,45 @@ def detectar_informacion_faltante(museos):
     campos = {
         "qid": "Identificador Wikidata",
         "direccion": "Dirección",
-        "latitud": "Latitud",
-        "longitud": "Longitud",
         "website": "Página web",
-        "institucion_relacionada": "Institución relacionada",
-        "fuente_url": "Fuente documental"
+        "fuente_url": "Fuente documental",
     }
 
     for museo in registros:
 
-        nombre = museo.get(
+        nombre = obtener_valor(
+            museo,
             "nombre_es",
-            museo.get("nombre", "Sin nombre")
-        )
-
-        if not valor_valido(nombre):
-            nombre = "Sin nombre"
+            "nombre",
+        ) or "Sin nombre"
 
         faltantes = []
 
         for campo, etiqueta in campos.items():
 
-            if campo in ("latitud", "longitud"):
-                continue
+            valor = obtener_valor(museo, campo)
 
-            if not valor_valido(museo.get(campo)):
+            # Compatibilidad entre nombres de columnas.
+            if campo == "website" and not valor_valido(valor):
+                valor = obtener_valor(museo, "web")
+
+            if campo == "fuente_url" and not valor_valido(valor):
+                valor = obtener_valor(museo, "url_fuente")
+
+            if campo == "qid" and not valor_valido(valor):
                 faltantes.append(etiqueta)
+
+            elif not valor_valido(valor):
+                faltantes.append(etiqueta)
+
+        institucion = obtener_valor(
+            museo,
+            "institucion_relacionada",
+            "institucion",
+        )
+
+        if not valor_valido(institucion):
+            faltantes.append("Institución relacionada")
 
         latitud = museo.get("latitud")
         longitud = museo.get("longitud")
@@ -411,12 +458,12 @@ def detectar_informacion_faltante(museos):
             ),
             "estado_funcionamiento": museo.get(
                 "estado_funcionamiento",
-                ESTADO_NO_CONFIRMADO
+                ESTADO_NO_CONFIRMADO,
             ),
             "observacion": (
                 "Información pendiente de investigación. "
                 "No implica que el museo esté cerrado."
-            )
+            ),
         })
 
     return pd.DataFrame(resultados)
