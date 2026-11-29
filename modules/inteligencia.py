@@ -1,3 +1,4 @@
+
 import pandas as pd
 
 
@@ -29,10 +30,21 @@ ACCIONES_POR_PROBLEMA = {
         "Revisar manualmente los candidatos y comprobar "
         "que correspondan a la misma institución."
     ),
+    "institucion": (
+        "Investigar la institución responsable y contrastar "
+        "la información con fuentes oficiales."
+    ),
     "default": (
         "Verificar la información con una fuente independiente "
         "antes de proponer cambios."
-    )
+    ),
+}
+
+
+PRIORIDADES_VALIDAS = {
+    "Alta",
+    "Media",
+    "Baja",
 }
 
 
@@ -79,13 +91,51 @@ def identificar_categoria(problema):
     texto = str(problema).lower()
 
     categorias = {
-        "qid": ("qid", "identificador", "wikidata"),
-        "coordenadas": ("coordenada", "latitud", "longitud", "ubicación"),
-        "url": ("url", "enlace", "sitio web", "página web"),
-        "nombre": ("nombre", "denominación"),
-        "estado": ("funcionamiento", "cerrado", "abierto", "estado"),
-        "fuente": ("fuente", "referencia", "evidencia"),
-        "similitud": ("similitud", "coincidencia", "candidato")
+        "qid": (
+            "qid",
+            "identificador",
+            "wikidata",
+        ),
+        "coordenadas": (
+            "coordenada",
+            "latitud",
+            "longitud",
+            "ubicación",
+            "geográfico",
+            "dirección",
+        ),
+        "url": (
+            "url",
+            "enlace",
+            "sitio web",
+            "página web",
+        ),
+        "nombre": (
+            "nombre",
+            "denominación",
+        ),
+        "estado": (
+            "funcionamiento",
+            "cerrado",
+            "abierto",
+            "estado",
+        ),
+        "fuente": (
+            "fuente",
+            "referencia",
+            "evidencia",
+            "documental",
+        ),
+        "similitud": (
+            "similitud",
+            "coincidencia",
+            "candidato",
+            "identificar",
+        ),
+        "institucion": (
+            "institución",
+            "institucion",
+        ),
     }
 
     for categoria, palabras in categorias.items():
@@ -97,7 +147,7 @@ def identificar_categoria(problema):
 
 
 def obtener_prioridad(categoria):
-    """Asigna prioridad orientativa según el tipo de problema."""
+    """Asigna una prioridad orientativa."""
 
     prioridades = {
         "qid": "Media",
@@ -107,10 +157,22 @@ def obtener_prioridad(categoria):
         "estado": "Alta",
         "fuente": "Alta",
         "similitud": "Media",
-        "default": "Media"
+        "institucion": "Media",
+        "default": "Media",
     }
 
     return prioridades.get(categoria, "Media")
+
+
+def normalizar_prioridad(valor, categoria):
+    """Conserva una prioridad válida o utiliza una orientativa."""
+
+    prioridad = str(valor).strip().capitalize()
+
+    if prioridad in PRIORIDADES_VALIDAS:
+        return prioridad
+
+    return obtener_prioridad(categoria)
 
 
 def generar_analisis(propuestas):
@@ -134,8 +196,8 @@ def generar_analisis(propuestas):
             "prioridades": {
                 "Alta": 0,
                 "Media": 0,
-                "Baja": 0
-            }
+                "Baja": 0,
+            },
         }
 
     recomendaciones = []
@@ -146,37 +208,54 @@ def generar_analisis(propuestas):
             fila,
             "museo",
             "museo_referencia",
-            "nombre"
+            "nombre",
         ) or "Museo sin nombre"
 
         problema = obtener_valor(
             fila,
             "problema",
+            "tipo",
             "tipo_problema",
-            "estado"
+            "estado",
         ) or "Información pendiente"
 
         justificacion = obtener_valor(
             fila,
             "justificacion",
+            "hallazgo",
             "descripcion",
-            "problemas"
-        ) or "Se requiere revisar la información disponible."
+            "problemas",
+            "observacion",
+        ) or (
+            "Se requiere revisar la información disponible."
+        )
 
         categoria = identificar_categoria(problema)
 
-        accion = ACCIONES_POR_PROBLEMA[categoria]
+        accion = ACCIONES_POR_PROBLEMA.get(
+            categoria,
+            ACCIONES_POR_PROBLEMA["default"],
+        )
 
-        prioridad = obtener_prioridad(categoria)
+        prioridad = normalizar_prioridad(
+            obtener_valor(fila, "prioridad"),
+            categoria,
+        )
 
         recomendaciones.append({
             "museo": nombre,
+            "qid": obtener_valor(fila, "qid"),
             "problema": problema,
             "categoria": categoria,
             "prioridad": prioridad,
             "justificacion": justificacion,
             "accion": accion,
-            "requiere_revision_humana": True
+            "fuente": obtener_valor(
+                fila,
+                "fuente",
+                "fuente_externa",
+            ),
+            "requiere_revision_humana": True,
         })
 
     prioridades = {
@@ -191,15 +270,16 @@ def generar_analisis(propuestas):
         "Baja": sum(
             r["prioridad"] == "Baja"
             for r in recomendaciones
-        )
+        ),
     }
 
     total = len(recomendaciones)
 
     resumen = (
         f"Se analizaron {total} posibles hallazgos. "
-        f"{prioridades['Alta']} tienen prioridad alta y "
-        f"{prioridades['Media']} prioridad media. "
+        f"{prioridades['Alta']} tienen prioridad alta, "
+        f"{prioridades['Media']} prioridad media y "
+        f"{prioridades['Baja']} prioridad baja. "
         "Todos requieren revisión humana y verificación "
         "con fuentes antes de realizar cambios en Wikidata."
     )
@@ -208,6 +288,6 @@ def generar_analisis(propuestas):
         "total": total,
         "resumen": resumen,
         "prioridades": prioridades,
-        "recomendaciones": recomendaciones
+        "recomendaciones": recomendaciones,
     }
 
