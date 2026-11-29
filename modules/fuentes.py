@@ -1,8 +1,7 @@
-
 from pathlib import Path
 import pandas as pd
 
-# Ubicación del archivo de datos
+# Ubicación del archivo CSV
 RUTA_DATOS = (
     Path(__file__).resolve().parent.parent
     / "data"
@@ -12,15 +11,16 @@ RUTA_DATOS = (
 
 def cargar_museos_referencia():
     """
-    Carga los museos encontrados en fuentes externas.
+    Carga museos identificados en fuentes externas.
     """
 
     if not RUTA_DATOS.exists():
         raise FileNotFoundError(
-            "No se encontró data/museos_referencia.csv"
+            "No se encontró data/museos_referencia.csv. "
+            "Comprueba que exista la carpeta data."
         )
 
-    df = pd.read_csv(RUTA_DATOS)
+    df = pd.read_csv(RUTA_DATOS, encoding="utf-8-sig")
 
     columnas = {
         "nombre",
@@ -36,23 +36,31 @@ def cargar_museos_referencia():
 
     if faltantes:
         raise ValueError(
-            f"Faltan columnas: {', '.join(sorted(faltantes))}"
+            f"Faltan columnas en el CSV: "
+            f"{', '.join(sorted(faltantes))}"
         )
 
-    # Limpiar espacios y valores vacíos
-    df["nombre"] = df["nombre"].fillna("").str.strip()
-    df["fuente"] = df["fuente"].fillna("").str.strip()
-    df["url"] = df["url"].fillna("").str.strip()
+    # Limpiar los campos de texto
+    for columna in columnas:
+        df[columna] = (
+            df[columna]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
 
-    # Identificar registros sin página web
+    # Identificar registros con URL disponible
     df["tiene_url"] = df["url"] != ""
+
+    # Identificar registros sin nombre
+    df["nombre_valido"] = df["nombre"] != ""
 
     return df
 
 
 def obtener_resumen_fuentes():
     """
-    Genera un resumen de los museos registrados.
+    Genera estadísticas de los museos de referencia.
     """
 
     museos = cargar_museos_referencia()
@@ -61,5 +69,6 @@ def obtener_resumen_fuentes():
         "total": len(museos),
         "con_url": int(museos["tiene_url"].sum()),
         "sin_url": int((~museos["tiene_url"]).sum()),
+        "con_nombre": int(museos["nombre_valido"].sum()),
         "museos": museos
     }
