@@ -2,6 +2,11 @@
 import requests
 import re
 import unicodedata
+import logging
+
+# =====================================================
+# 1. CONFIGURACION
+# =====================================================
 
 ENDPOINT = "https://query.wikidata.org/sparql"
 
@@ -11,217 +16,206 @@ FUENTE_RIOBAMBA = (
     "lugares-turisticos-riobamba-a1ldysrfx"
 )
 
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
 # =====================================================
-# 1. MUSEOS IDENTIFICADOS EN LA RUTA DE RIOBAMBA
+# 2. MUSEOS DE REFERENCIA DE RIOBAMBA
 # =====================================================
 
-MUSEOS_RIOBAMBA = [
-
-    {
-        "id_museo": "M001",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo y Centro Cultural de Riobamba",
-        "nombre_en": "Riobamba Museum and Cultural Center",
-        "descripcion_es": "Espacio cultural relacionado con el patrimonio historico y arqueologico de Riobamba.",
-        "descripcion_en": "Cultural space related to the historical and archaeological heritage of Riobamba.",
-        "direccion": "Calle Veloz, entre Juan Montalvo y Carabobo",
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Historia y arqueologia",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Parcial",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M002",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo del Tren",
-        "nombre_en": "Railway Museum",
-        "descripcion_es": "Espacio relacionado con la historia ferroviaria de Riobamba.",
-        "descripcion_en": "Space related to the railway history of Riobamba.",
-        "direccion": None,
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Historia ferroviaria",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Pendiente",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M003",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo Antropologico y Etnografico Paquita de Jaramillo",
-        "nombre_en": "Paquita de Jaramillo Anthropological and Ethnographic Museum",
-        "descripcion_es": "Conserva colecciones arqueologicas y etnograficas de culturas ancestrales.",
-        "descripcion_en": "Preserves archaeological and ethnographic collections from ancestral cultures.",
-        "direccion": "10 de Agosto 28-17 y Rocafuerte",
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Antropologia y etnografia",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Parcial",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M004",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo Religioso de las Madres Conceptas",
-        "nombre_en": "Museum of Religious Art of the Conceptas",
-        "descripcion_es": "Conserva esculturas, pinturas y objetos relacionados con el arte religioso.",
-        "descripcion_en": "Preserves sculptures, paintings and objects related to religious art.",
-        "direccion": "Argentinos entre Espana y Juan Larrea",
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Arte religioso",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Parcial",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M005",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo del Colegio Nacional Maldonado",
-        "nombre_en": "Maldonado National School Museum",
-        "descripcion_es": None,
-        "descripcion_en": None,
-        "direccion": None,
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Historia y patrimonio",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Pendiente",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M006",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Casa Museo de la Ciudad",
-        "nombre_en": "City House Museum",
-        "descripcion_es": "Espacio cultural con exposiciones de pintura, fotografia, escultura y arte.",
-        "descripcion_en": "Cultural space featuring painting, photography, sculpture and art exhibitions.",
-        "direccion": "Primera Constituyente y Eugenio Espejo",
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Arte e historia",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Parcial",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M007",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo de Piedra",
-        "nombre_en": "Stone Museum",
-        "descripcion_es": None,
-        "descripcion_en": None,
-        "direccion": None,
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Patrimonio historico",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Pendiente",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M008",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre_es": "Museo Militar de la Caballeria Blindada N. 11 Galapagos",
-        "nombre_en": "Galapagos 11th Armored Cavalry Military Museum",
-        "descripcion_es": "Espacio dedicado a conservar objetos y elementos de la historia militar.",
-        "descripcion_en": "Space dedicated to preserving objects and materials related to military history.",
-        "direccion": "Avenida de los Heroes de Tapi 3656",
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Historia militar",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Parcial",
-        "origen_dato": "Ruta turistica de Riobamba"
-    },
-
-    {
-        "id_museo": "M009",
-        "pais": "Ecuador",
-        "provincia": "Chimborazo",
-        "canton": "Riobamba",
-        "parroquia": "Punin",
-        "nombre_es": "Museo Paleontologico de Punin",
-        "nombre_en": "Punin Paleontological Museum",
-        "descripcion_es": "Museo relacionado con restos fosiles y patrimonio arqueologico de Punin.",
-        "descripcion_en": "Museum related to fossils and archaeological heritage of Punin.",
-        "direccion": "Centro de la parroquia Punin",
-        "latitud": None,
-        "longitud": None,
-        "tipo_museo": "Paleontologia y arqueologia",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "estado_verificacion": "Parcial",
-        "origen_dato": "Ruta turistica de Riobamba"
-    }
+DATOS_MUSEOS = [
+    (
+        "M001",
+        "Riobamba",
+        "Museo y Centro Cultural de Riobamba",
+        "Riobamba Museum and Cultural Center",
+        "Historia y arqueologia",
+        "Calle Veloz, entre Juan Montalvo y Carabobo"
+    ),
+    (
+        "M002",
+        "Riobamba",
+        "Museo del Tren",
+        "Railway Museum",
+        "Historia ferroviaria",
+        None
+    ),
+    (
+        "M003",
+        "Riobamba",
+        "Museo Antropologico y Etnografico Paquita de Jaramillo",
+        "Paquita de Jaramillo Anthropological and Ethnographic Museum",
+        "Antropologia y etnografia",
+        "10 de Agosto 28-17 y Rocafuerte"
+    ),
+    (
+        "M004",
+        "Riobamba",
+        "Museo Religioso de las Madres Conceptas",
+        "Museum of Religious Art of the Conceptas",
+        "Arte religioso",
+        "Argentinos entre Espana y Juan Larrea"
+    ),
+    (
+        "M005",
+        "Riobamba",
+        "Museo del Colegio Nacional Maldonado",
+        "Maldonado National School Museum",
+        "Historia y patrimonio",
+        None
+    ),
+    (
+        "M006",
+        "Riobamba",
+        "Casa Museo de la Ciudad",
+        "City House Museum",
+        "Arte e historia",
+        "Primera Constituyente y Eugenio Espejo"
+    ),
+    (
+        "M007",
+        "Riobamba",
+        "Museo de Piedra",
+        "Stone Museum",
+        "Patrimonio historico",
+        None
+    ),
+    (
+        "M008",
+        "Riobamba",
+        "Museo Militar de la Caballeria Blindada N. 11 Galapagos",
+        "Galapagos 11th Armored Cavalry Military Museum",
+        "Historia militar",
+        "Avenida de los Heroes de Tapi 3656"
+    ),
+    (
+        "M009",
+        "Punin",
+        "Museo Paleontologico de Punin",
+        "Punin Paleontological Museum",
+        "Paleontologia y arqueologia",
+        "Centro de la parroquia Punin"
+    )
 ]
 
 
+def crear_museos_referencia():
+    """
+    Convierte los datos de referencia en registros
+    con una estructura uniforme.
+    """
+
+    museos = []
+
+    for datos in DATOS_MUSEOS:
+
+        identificador, canton, nombre_es, nombre_en, tipo, direccion = datos
+
+        museos.append({
+            "id_museo": identificador,
+            "qid": None,
+            "pais": "Ecuador",
+            "provincia": "Chimborazo",
+            "canton": canton,
+            "parroquia": "Punin" if canton == "Punin" else None,
+            "nombre": nombre_es,
+            "nombre_es": nombre_es,
+            "nombre_en": nombre_en,
+            "descripcion_es": None,
+            "descripcion_en": None,
+            "direccion": direccion,
+            "latitud": None,
+            "longitud": None,
+            "coordenadas": None,
+            "tipo_museo": tipo,
+            "website": None,
+            "web": None,
+            "fuente_url": FUENTE_RIOBAMBA,
+            "url_wikidata": None,
+            "estado_verificacion": "Pendiente de verificacion",
+            "origen_dato": "Ruta turistica de Riobamba"
+        })
+
+    return museos
+
+
+MUSEOS_RIOBAMBA = crear_museos_referencia()
+
+
 # =====================================================
-# 2. CONSULTAR MUSEOS EN WIKIDATA
+# 3. NORMALIZAR NOMBRES
+# =====================================================
+
+def normalizar(texto):
+    """
+    Elimina tildes, signos y diferencias de mayusculas.
+    Facilita la comparacion de nombres.
+    """
+
+    if not texto:
+        return ""
+
+    texto = str(texto).lower().strip()
+
+    texto = unicodedata.normalize("NFD", texto)
+
+    texto = "".join(
+        caracter for caracter in texto
+        if unicodedata.category(caracter) != "Mn"
+    )
+
+    texto = re.sub(r"[^a-z0-9 ]", " ", texto)
+    texto = re.sub(r"\s+", " ", texto)
+
+    return texto.strip()
+
+
+# =====================================================
+# 4. CONSULTAR WIKIDATA
 # =====================================================
 
 def consultar_wikidata():
+    """
+    Consulta museos registrados en Ecuador.
+
+    Busca museos y sus subclases.
+    Recupera QID, nombre, coordenadas y pagina web.
+    """
 
     consulta = """
     SELECT DISTINCT ?item ?itemLabel ?coord ?website
     WHERE {
-        ?item wdt:P17 wd:Q7366.
-        ?item wdt:P31/wdt:P279* wd:Q33506.
 
-        OPTIONAL { ?item wdt:P625 ?coord. }
-        OPTIONAL { ?item wdt:P856 ?website. }
+        ?item wdt:P17 wd:Q7366;
+              wdt:P31/wdt:P279* wd:Q33506.
+
+        OPTIONAL {
+            ?item wdt:P625 ?coord.
+        }
+
+        OPTIONAL {
+            ?item wdt:P856 ?website.
+        }
 
         SERVICE wikibase:label {
             bd:serviceParam wikibase:language "es,en".
         }
     }
-    LIMIT 200
+
+    LIMIT 500
     """
 
     headers = {
         "Accept": "application/sparql-results+json",
-        "User-Agent": "MuseoExplorador/1.0 (educational project)"
+        "User-Agent": "MuseoDetectiveEcuador/1.0 (prototipo educativo)"
     }
 
     respuesta = requests.get(
         ENDPOINT,
-        params={"query": consulta, "format": "json"},
+        params={"query": consulta},
         headers=headers,
-        timeout=45
+        timeout=60
     )
 
     respuesta.raise_for_status()
@@ -232,21 +226,28 @@ def consultar_wikidata():
 
     for resultado in resultados:
 
-        nombre = resultado.get("itemLabel", {}).get("value", "")
+        nombre = resultado.get(
+            "itemLabel", {}
+        ).get("value", "")
 
         if not nombre:
             continue
 
-        item_url = resultado.get("item", {}).get("value", "")
+        item_url = resultado.get(
+            "item", {}
+        ).get("value", "")
 
         qid = item_url.split("/")[-1] if item_url else None
 
-        coordenadas = resultado.get("coord", {}).get("value")
+        coordenadas = resultado.get(
+            "coord", {}
+        ).get("value")
 
         latitud = None
         longitud = None
 
         if coordenadas:
+
             patron = r"Point\(([-\d.]+)\s+([-\d.]+)\)"
             match = re.search(patron, coordenadas)
 
@@ -254,15 +255,18 @@ def consultar_wikidata():
                 longitud = float(match.group(1))
                 latitud = float(match.group(2))
 
-        website = resultado.get("website", {}).get("value")
+        website = resultado.get(
+            "website", {}
+        ).get("value")
 
-        museos_wikidata.append({
+        museo = {
             "id_museo": qid,
             "qid": qid,
             "pais": "Ecuador",
             "provincia": None,
             "canton": None,
             "parroquia": None,
+            "nombre": nombre,
             "nombre_es": nombre,
             "nombre_en": None,
             "descripcion_es": None,
@@ -272,48 +276,54 @@ def consultar_wikidata():
             "longitud": longitud,
             "coordenadas": coordenadas,
             "tipo_museo": "Museo",
-            "fuente_url": website,
-            "estado_verificacion": "Registro Wikidata",
+            "website": website,
+            "web": website,
+            "fuente_url": item_url,
+            "url_wikidata": item_url,
+            "estado_verificacion": "Registro encontrado en Wikidata",
             "origen_dato": "Wikidata"
-        })
+        }
+
+        museos_wikidata.append(museo)
 
     return museos_wikidata
 
 
 # =====================================================
-# 3. FUNCION PRINCIPAL PARA LA APLICACION
+# 5. COMBINAR MUSEOS DE RIOBAMBA Y WIKIDATA
 # =====================================================
 
-def normalizar(texto):
-
-    texto = str(texto).lower()
-
-    texto = unicodedata.normalize("NFD", texto)
-
-    texto = "".join(
-        caracter for caracter in texto
-        if unicodedata.category(caracter) != "Mn"
-    )
-
-    return texto.strip()
-
-
 def obtener_museos():
+    """
+    Combina los museos de referencia con los registros
+    encontrados en Wikidata.
+
+    Evita duplicados por nombre exactamente normalizado.
+    Las coincidencias aproximadas se revisan en comparador.py.
+    """
 
     museos_finales = list(MUSEOS_RIOBAMBA)
+
+    nombres_existentes = {
+        normalizar(museo["nombre_es"])
+        for museo in museos_finales
+    }
 
     try:
 
         resultados = consultar_wikidata()
 
-        nombres_existentes = {
-            normalizar(m["nombre_es"])
-            for m in museos_finales
-        }
+        logger.info(
+            "Registros recuperados de Wikidata: %s",
+            len(resultados)
+        )
 
         for museo in resultados:
 
             nombre = normalizar(museo["nombre_es"])
+
+            if not nombre:
+                continue
 
             if nombre not in nombres_existentes:
 
@@ -322,11 +332,62 @@ def obtener_museos():
 
     except requests.RequestException as error:
 
-        print("Aviso: No se pudo consultar Wikidata:", error)
+        logger.error(
+            "No se pudo conectar con Wikidata: %s",
+            error
+        )
 
     except (ValueError, KeyError, TypeError) as error:
 
-        print("Aviso: Error procesando Wikidata:", error)
+        logger.error(
+            "Error procesando la respuesta de Wikidata: %s",
+            error
+        )
 
     return museos_finales
+
+
+# =====================================================
+# 6. RESUMEN DE LOS RESULTADOS
+# =====================================================
+
+def obtener_estadisticas():
+    """
+    Genera estadisticas basicas para el panel de Streamlit.
+    """
+
+    museos = obtener_museos()
+
+    referencias = [
+        museo for museo in museos
+        if museo["origen_dato"] == "Ruta turistica de Riobamba"
+    ]
+
+    wikidata = [
+        museo for museo in museos
+        if museo["origen_dato"] == "Wikidata"
+    ]
+
+    return {
+        "total": len(museos),
+        "referencias_riobamba": len(referencias),
+        "registros_wikidata": len(wikidata),
+        "con_coordenadas": sum(
+            1 for museo in museos
+            if museo["latitud"] is not None
+        ),
+        "sin_coordenadas": sum(
+            1 for museo in museos
+            if museo["latitud"] is None
+        ),
+        "con_pagina_web": sum(
+            1 for museo in museos
+            if museo["website"]
+        ),
+        "sin_pagina_web": sum(
+            1 for museo in museos
+            if not museo["website"]
+        )
+    }
+
 
