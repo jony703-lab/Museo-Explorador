@@ -1,4 +1,3 @@
-
 import pandas as pd
 import streamlit as st
 
@@ -47,6 +46,7 @@ st.markdown("""
 
 
 def texto(valor):
+
     if valor is None:
         return ""
 
@@ -60,7 +60,9 @@ def texto(valor):
 
 
 def obtener_nombre(fila):
+
     for columna in ["nombre_es", "nombre", "nombre_en"]:
+
         valor = texto(fila.get(columna, ""))
 
         if valor:
@@ -71,6 +73,7 @@ def obtener_nombre(fila):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def cargar_datos():
+
     return pd.DataFrame(obtener_museos())
 
 
@@ -86,9 +89,11 @@ def preparar_datos(df):
         "url_wikidata": "",
         "provincia": "",
         "canton": "",
+        "parroquia": "",
         "tipo_museo": "",
         "latitud": None,
         "longitud": None,
+        "coordenadas": "",
         "website": "",
         "web": "",
         "estado_verificacion": "",
@@ -99,6 +104,7 @@ def preparar_datos(df):
     }
 
     for columna, valor in columnas.items():
+
         if columna not in df.columns:
             df[columna] = valor
 
@@ -110,7 +116,9 @@ def preparar_datos(df):
         "url_wikidata",
         "provincia",
         "canton",
+        "parroquia",
         "tipo_museo",
+        "coordenadas",
         "website",
         "web",
         "estado_verificacion",
@@ -121,6 +129,7 @@ def preparar_datos(df):
     ]
 
     for columna in columnas_texto:
+
         df[columna] = df[columna].apply(texto)
 
     df["nombre_es"] = df["nombre_es"].where(
@@ -197,11 +206,16 @@ def comparar_registros(referencias, wikidata):
             ]
 
             if not coincidencia.empty:
+
                 nombre_wikidata = obtener_nombre(
                     coincidencia.iloc[0]
                 )
+
             else:
-                nombre_wikidata = "Ficha identificada previamente"
+
+                nombre_wikidata = (
+                    "Ficha identificada previamente"
+                )
 
             resultados.append({
                 "Museo de referencia": nombre_referencia,
@@ -211,7 +225,9 @@ def comparar_registros(referencias, wikidata):
                     f"https://www.wikidata.org/wiki/{qid_referencia}"
                 ),
                 "Similitud": 100.0,
-                "Resultado": "QID identificado; pendiente de contrastar",
+                "Resultado": (
+                    "QID identificado; pendiente de contrastar"
+                ),
                 "Fuente": fuente
             })
 
@@ -222,9 +238,14 @@ def comparar_registros(referencias, wikidata):
 
         for _, registro in wikidata.iterrows():
 
-            qid_candidato = texto(registro.get("qid", ""))
+            qid_candidato = texto(
+                registro.get("qid", "")
+            )
 
-            if qid_candidato and qid_candidato in qids_conocidos:
+            if (
+                qid_candidato
+                and qid_candidato in qids_conocidos
+            ):
                 continue
 
             nombre_candidato = obtener_nombre(registro)
@@ -236,8 +257,11 @@ def comparar_registros(referencias, wikidata):
             nombre_b = nombre_candidato.casefold()
 
             if nombre_a == nombre_b:
+
                 puntuacion = 1.0
+
             else:
+
                 from difflib import SequenceMatcher
 
                 puntuacion = SequenceMatcher(
@@ -247,6 +271,7 @@ def comparar_registros(referencias, wikidata):
                 ).ratio()
 
             if puntuacion > mejor_puntuacion:
+
                 mejor_puntuacion = puntuacion
                 mejor = registro
 
@@ -265,7 +290,10 @@ def comparar_registros(referencias, wikidata):
             "Museo en Wikidata": nombre_wikidata,
             "QID": "",
             "Enlace Wikidata": "",
-            "Similitud": round(mejor_puntuacion * 100, 1),
+            "Similitud": round(
+                mejor_puntuacion * 100,
+                1
+            ),
             "Resultado": resultado,
             "Fuente": fuente
         })
@@ -315,19 +343,74 @@ def mostrar_tabla_qid(datos):
     )
 
 
+def preparar_mapa(df):
+
+    mapa = df.copy()
+
+    mapa["latitud"] = pd.to_numeric(
+        mapa["latitud"],
+        errors="coerce"
+    )
+
+    mapa["longitud"] = pd.to_numeric(
+        mapa["longitud"],
+        errors="coerce"
+    )
+
+    mapa = mapa.dropna(
+        subset=["latitud", "longitud"]
+    ).copy()
+
+    mapa = mapa[
+        mapa["latitud"].between(-90, 90)
+        & mapa["longitud"].between(-180, 180)
+    ].copy()
+
+    # Evitar duplicados por QID.
+    # Si no hay QID, utilizar el nombre normalizado.
+    mapa["identificador_mapa"] = mapa.apply(
+        lambda fila: (
+            texto(fila["qid"]).upper()
+            if texto(fila["qid"])
+            else texto(fila["nombre_es"]).casefold()
+        ),
+        axis=1
+    )
+
+    mapa = mapa.drop_duplicates(
+        subset=["identificador_mapa"],
+        keep="first"
+    )
+
+    return mapa
+
+
 try:
-    with st.spinner("Consultando las fuentes de información..."):
+
+    with st.spinner(
+        "Consultando las fuentes de información..."
+    ):
+
         df = cargar_datos()
 
     if df.empty:
-        st.warning("No se encontraron registros.")
+
+        st.warning(
+            "No se encontraron registros."
+        )
+
         st.stop()
 
     df = preparar_datos(df)
 
 except Exception as error:
-    st.error("No fue posible cargar la información.")
+
+    st.error(
+        "No fue posible cargar la información."
+    )
+
     st.exception(error)
+
     st.stop()
 
 
@@ -339,12 +422,20 @@ comparacion = comparar_registros(
 )
 
 referencias_con_qid = referencias[
-    referencias["qid"].str.match(r"^Q\d+$", na=False)
+    referencias["qid"].str.match(
+        r"^Q\d+$",
+        na=False
+    )
 ].copy()
 
 referencias_sin_qid = referencias[
-    ~referencias["qid"].str.match(r"^Q\d+$", na=False)
+    ~referencias["qid"].str.match(
+        r"^Q\d+$",
+        na=False
+    )
 ].copy()
+
+mapa_completo = preparar_mapa(df)
 
 
 st.markdown("""
@@ -374,11 +465,19 @@ seccion = st.sidebar.radio(
 )
 
 st.sidebar.divider()
-st.sidebar.write("MUSEO DETECTIVE ECUADOR")
-st.sidebar.caption("Prototipo de investigación de datos abiertos")
+
+st.sidebar.write(
+    "MUSEO DETECTIVE ECUADOR"
+)
+
+st.sidebar.caption(
+    "Prototipo de investigación de datos abiertos"
+)
 
 if st.sidebar.button("Actualizar información"):
+
     st.cache_data.clear()
+
     st.rerun()
 
 
@@ -392,29 +491,50 @@ if seccion == "Panel principal":
     total_qid = len(referencias_con_qid)
     total_pendientes_qid = len(referencias_sin_qid)
 
-    con_coordenadas = (
-        wikidata["latitud"].notna()
-        & wikidata["longitud"].notna()
-    ).sum()
-
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Registros analizados", total)
-    col2.metric("Candidatos externos", total_referencias)
-    col3.metric("Registros de Wikidata", total_wikidata)
+    col1.metric(
+        "Registros analizados",
+        total
+    )
+
+    col2.metric(
+        "Candidatos externos",
+        total_referencias
+    )
+
+    col3.metric(
+        "Registros de Wikidata",
+        total_wikidata
+    )
 
     col4, col5, col6 = st.columns(3)
 
-    col4.metric("Museos con QID", total_qid)
-    col5.metric("Pendientes de QID", total_pendientes_qid)
-    col6.metric("Con coordenadas en Wikidata", int(con_coordenadas))
+    col4.metric(
+        "Museos con QID",
+        total_qid
+    )
+
+    col5.metric(
+        "Pendientes de QID",
+        total_pendientes_qid
+    )
+
+    col6.metric(
+        "Museos con coordenadas",
+        len(mapa_completo)
+    )
 
     st.divider()
 
-    st.subheader("Avance de identificación en Wikidata")
+    st.subheader(
+        "Avance de identificación en Wikidata"
+    )
 
     if total_referencias:
+
         avance = total_qid / total_referencias
+
         st.progress(avance)
 
         st.write(
@@ -422,14 +542,19 @@ if seccion == "Panel principal":
             f"tienen un QID asociado ({avance * 100:.1f} %)."
         )
 
-    st.subheader("Estado general de la investigación")
+    st.subheader(
+        "Estado general de la investigación"
+    )
 
     if total_wikidata == 0:
+
         st.warning(
             "La consulta no ha devuelto registros de Wikidata. "
             "Esto no demuestra que los museos estén ausentes."
         )
+
     else:
+
         st.success(
             f"Se han obtenido {total_wikidata} registros de Wikidata "
             "para contrastarlos con las referencias externas."
@@ -438,17 +563,29 @@ if seccion == "Panel principal":
     col_a, col_b = st.columns(2)
 
     with col_a:
-        st.subheader("Procedencia de los registros")
+
+        st.subheader(
+            "Procedencia de los registros"
+        )
 
         grafico_fuentes = pd.DataFrame({
-            "Fuente": ["Referencias externas", "Wikidata"],
-            "Registros": [total_referencias, total_wikidata]
+            "Fuente": [
+                "Referencias externas",
+                "Wikidata"
+            ],
+            "Registros": [
+                total_referencias,
+                total_wikidata
+            ]
         }).set_index("Fuente")
 
         st.bar_chart(grafico_fuentes)
 
     with col_b:
-        st.subheader("Categorías de los candidatos")
+
+        st.subheader(
+            "Categorías de los candidatos"
+        )
 
         categorias = (
             referencias["tipo_museo"]
@@ -457,18 +594,28 @@ if seccion == "Panel principal":
         )
 
         if not categorias.empty:
+
             st.bar_chart(categorias)
+
         else:
-            st.info("No hay categorías disponibles.")
+
+            st.info(
+                "No hay categorías disponibles."
+            )
 
     st.divider()
 
-    st.subheader("Identificadores de los museos")
+    st.subheader(
+        "Identificadores de los museos"
+    )
+
     mostrar_tabla_qid(referencias)
 
     st.download_button(
         "Descargar base de investigación",
-        df.to_csv(index=False).encode("utf-8-sig"),
+        df.to_csv(
+            index=False
+        ).encode("utf-8-sig"),
         "investigacion_museos.csv",
         "text/csv"
     )
@@ -490,7 +637,8 @@ elif seccion == "Detective de museos":
 
     origenes = sorted(
         df["origen_dato"].replace(
-            "", "Sin procedencia"
+            "",
+            "Sin procedencia"
         ).unique().tolist()
     )
 
@@ -501,7 +649,8 @@ elif seccion == "Detective de museos":
 
     categorias_disponibles = sorted(
         referencias["tipo_museo"].replace(
-            "", "Sin categoría"
+            "",
+            "Sin categoría"
         ).unique().tolist()
     )
 
@@ -513,6 +662,7 @@ elif seccion == "Detective de museos":
     resultado = df.copy()
 
     if busqueda:
+
         mascara = resultado.apply(
             lambda fila: busqueda.casefold() in " ".join(
                 str(valor).casefold()
@@ -520,29 +670,45 @@ elif seccion == "Detective de museos":
             ),
             axis=1
         )
+
         resultado = resultado[mascara]
 
     if origen != "Todas":
-        origen_real = "" if origen == "Sin procedencia" else origen
+
+        origen_real = (
+            ""
+            if origen == "Sin procedencia"
+            else origen
+        )
+
         resultado = resultado[
             resultado["origen_dato"] == origen_real
         ]
 
     if categoria != "Todas":
+
         categoria_real = (
-            "" if categoria == "Sin categoría" else categoria
+            ""
+            if categoria == "Sin categoría"
+            else categoria
         )
+
         resultado = resultado[
             resultado["tipo_museo"] == categoria_real
         ]
 
-    st.metric("Resultados encontrados", len(resultado))
+    st.metric(
+        "Resultados encontrados",
+        len(resultado)
+    )
 
     mostrar_tabla_qid(resultado)
 
     st.download_button(
         "Descargar resultados",
-        resultado.to_csv(index=False).encode("utf-8-sig"),
+        resultado.to_csv(
+            index=False
+        ).encode("utf-8-sig"),
         "investigacion_museos.csv",
         "text/csv"
     )
@@ -550,7 +716,9 @@ elif seccion == "Detective de museos":
 
 elif seccion == "Estado de identificación en Wikidata":
 
-    st.title("Estado de identificación en Wikidata")
+    st.title(
+        "Estado de identificación en Wikidata"
+    )
 
     st.write(
         "Seguimiento de los candidatos turísticos y sus "
@@ -571,21 +739,39 @@ elif seccion == "Estado de identificación en Wikidata":
 
     st.divider()
 
-    st.subheader("Museos con QID identificado")
+    st.subheader(
+        "Museos con QID identificado"
+    )
 
     if referencias_con_qid.empty:
-        st.info("Todavía no hay QID identificados.")
+
+        st.info(
+            "Todavía no hay QID identificados."
+        )
+
     else:
-        mostrar_tabla_qid(referencias_con_qid)
+
+        mostrar_tabla_qid(
+            referencias_con_qid
+        )
 
     st.divider()
 
-    st.subheader("Museos pendientes de identificación")
+    st.subheader(
+        "Museos pendientes de identificación"
+    )
 
     if referencias_sin_qid.empty:
-        st.success("Todos los candidatos tienen un QID asociado.")
+
+        st.success(
+            "Todos los candidatos tienen un QID asociado."
+        )
+
     else:
-        mostrar_tabla_qid(referencias_sin_qid)
+
+        mostrar_tabla_qid(
+            referencias_sin_qid
+        )
 
     st.caption(
         "Pendiente de identificación significa que todavía no "
@@ -596,7 +782,9 @@ elif seccion == "Estado de identificación en Wikidata":
 
 elif seccion == "Comparación de fuentes":
 
-    st.title("Comparación de fuentes")
+    st.title(
+        "Comparación de fuentes"
+    )
 
     st.write(
         "Comparación de referencias externas con registros "
@@ -612,12 +800,24 @@ elif seccion == "Comparación de fuentes":
 
     col1, col2 = st.columns(2)
 
-    col1.metric("Referencias externas", len(referencias))
-    col2.metric("Registros Wikidata", len(wikidata))
+    col1.metric(
+        "Referencias externas",
+        len(referencias)
+    )
+
+    col2.metric(
+        "Registros Wikidata",
+        len(wikidata)
+    )
 
     if comparacion.empty:
-        st.warning("No existen datos suficientes para comparar.")
+
+        st.warning(
+            "No existen datos suficientes para comparar."
+        )
+
     else:
+
         st.dataframe(
             comparacion,
             column_config={
@@ -630,12 +830,19 @@ elif seccion == "Comparación de fuentes":
             hide_index=True
         )
 
-        st.subheader("Distribución de resultados")
-        st.bar_chart(comparacion["Resultado"].value_counts())
+        st.subheader(
+            "Distribución de resultados"
+        )
+
+        st.bar_chart(
+            comparacion["Resultado"].value_counts()
+        )
 
         st.download_button(
             "Descargar comparación",
-            comparacion.to_csv(index=False).encode("utf-8-sig"),
+            comparacion.to_csv(
+                index=False
+            ).encode("utf-8-sig"),
             "comparacion_museos.csv",
             "text/csv"
         )
@@ -643,7 +850,9 @@ elif seccion == "Comparación de fuentes":
 
 elif seccion == "Información faltante":
 
-    st.title("Detector de información faltante")
+    st.title(
+        "Detector de información faltante"
+    )
 
     st.write(
         "Esta sección identifica propiedades que necesitan "
@@ -679,11 +888,18 @@ elif seccion == "Información faltante":
             len(sin_web)
         )
 
-        st.subheader("Registros sin coordenadas")
+        st.subheader(
+            "Registros sin coordenadas"
+        )
 
         st.dataframe(
             sin_coordenadas[
-                ["nombre_es", "qid", "url_wikidata", "website"]
+                [
+                    "nombre_es",
+                    "qid",
+                    "url_wikidata",
+                    "website"
+                ]
             ],
             column_config={
                 "url_wikidata": st.column_config.LinkColumn(
@@ -695,11 +911,19 @@ elif seccion == "Información faltante":
             hide_index=True
         )
 
-        st.subheader("Registros sin página web registrada")
+        st.subheader(
+            "Registros sin página web registrada"
+        )
 
         st.dataframe(
             sin_web[
-                ["nombre_es", "qid", "url_wikidata", "latitud", "longitud"]
+                [
+                    "nombre_es",
+                    "qid",
+                    "url_wikidata",
+                    "latitud",
+                    "longitud"
+                ]
             ],
             column_config={
                 "url_wikidata": st.column_config.LinkColumn(
@@ -713,11 +937,18 @@ elif seccion == "Información faltante":
 
     st.divider()
 
-    st.subheader("Candidatos que necesitan verificación")
+    st.subheader(
+        "Candidatos que necesitan verificación"
+    )
 
     if comparacion.empty:
-        st.info("No hay resultados de comparación disponibles.")
+
+        st.info(
+            "No hay resultados de comparación disponibles."
+        )
+
     else:
+
         pendientes = comparacion[
             comparacion["Resultado"].isin([
                 "Candidato no verificado",
@@ -743,16 +974,28 @@ elif seccion == "Información faltante":
 
 elif seccion == "Mapa de museos":
 
-    st.title("Mapa de museos")
+    st.title(
+        "Mapa de museos"
+    )
 
     st.write(
         "Visualización geográfica de los registros que tienen "
         "coordenadas disponibles."
     )
 
-    mapa = df.dropna(
-        subset=["latitud", "longitud"]
-    ).copy()
+    mapa = mapa_completo.copy()
+
+    col1, col2 = st.columns(2)
+
+    col1.metric(
+        "Museos con coordenadas",
+        len(mapa)
+    )
+
+    col2.metric(
+        "Museos sin coordenadas",
+        len(df) - len(mapa)
+    )
 
     if mapa.empty:
 
@@ -767,7 +1010,12 @@ elif seccion == "Mapa de museos":
         st.map(
             mapa,
             latitude="latitud",
-            longitude="longitud"
+            longitude="longitud",
+            size=15
+        )
+
+        st.subheader(
+            "Museos ubicados en el mapa"
         )
 
         st.dataframe(
@@ -780,16 +1028,42 @@ elif seccion == "Mapa de museos":
                     "origen_dato"
                 ]
             ],
+            column_config={
+                "nombre_es": st.column_config.TextColumn(
+                    "Nombre del museo"
+                ),
+                "qid": st.column_config.TextColumn(
+                    "Identificador Wikidata"
+                ),
+                "latitud": st.column_config.NumberColumn(
+                    "Latitud",
+                    format="%.6f"
+                ),
+                "longitud": st.column_config.NumberColumn(
+                    "Longitud",
+                    format="%.6f"
+                )
+            },
             use_container_width=True,
             hide_index=True
         )
 
+    st.caption(
+        "El mapa muestra únicamente ubicaciones con coordenadas "
+        "registradas. Los museos sin coordenadas no se consideran "
+        "inexistentes."
+    )
+
 
 elif seccion == "Fuentes y metodología":
 
-    st.title("Fuentes y metodología")
+    st.title(
+        "Fuentes y metodología"
+    )
 
-    st.subheader("Fuentes de información")
+    st.subheader(
+        "Fuentes de información"
+    )
 
     st.markdown("""
     **Wikidata**
@@ -811,7 +1085,9 @@ elif seccion == "Fuentes y metodología":
 
     st.divider()
 
-    st.subheader("Metodología de investigación")
+    st.subheader(
+        "Metodología de investigación"
+    )
 
     st.markdown("""
     1. Recopilación de candidatos desde fuentes externas.
@@ -825,7 +1101,9 @@ elif seccion == "Fuentes y metodología":
 
     st.divider()
 
-    st.subheader("Criterios de verificación")
+    st.subheader(
+        "Criterios de verificación"
+    )
 
     st.write("""
     - Una coincidencia de nombre no constituye una verificación definitiva.
@@ -848,4 +1126,3 @@ st.caption(
     "MUSEO DETECTIVE ECUADOR | Prototipo de investigación "
     "de datos abiertos."
 )
-
