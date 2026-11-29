@@ -1,8 +1,11 @@
+
 import logging
 import re
 import unicodedata
+from pathlib import Path
 from copy import deepcopy
 
+import pandas as pd
 import requests
 
 
@@ -19,32 +22,11 @@ HEADERS = {
 
 logger = logging.getLogger(__name__)
 
-FUENTE_RIOBAMBA = (
-    "https://riobamba.com.ec/es-ec/chimborazo/"
-    "riobamba/rutas-paseos/"
-    "lugares-turisticos-riobamba-a1ldysrfx"
+RUTA_CSV = (
+    Path(__file__).resolve().parent.parent
+    / "data"
+    / "museos_referencia.csv"
 )
-
-FUENTE_MUSEO_TREN = (
-    "https://riobamba.com.ec/es-ec/chimborazo/"
-    "riobamba/rutas-culturales/ruta-museos-riobamba-ab90celah"
-)
-
-FUENTE_PAQUITA = (
-    "https://riobamba.com.ec/es-ec/chimborazo/"
-    "riobamba/museos/museo-arqueologico-etnografico-ab96stccw"
-)
-
-FUENTE_PEDRO_VICENTE = (
-    "https://riotourismriobamba.wixsite.com/website/"
-    "museo-de-ciencias-naturales"
-)
-
-FUENTE_CONCEPCION = (
-    "https://riobamba.com.ec/es-ec/chimborazo/"
-    "riobamba/museos/museo-madres-conceptas-riobamba-ab9d65fea"
-)
-
 
 ESTADOS_FUNCIONAMIENTO = [
     "Abierto o en funcionamiento",
@@ -56,261 +38,8 @@ ESTADOS_FUNCIONAMIENTO = [
 ]
 
 
-DATOS_MUSEOS = [
-    {
-        "id": "M001",
-        "qid": "Q142328752",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": "Museo y Centro Cultural de Riobamba",
-        "nombre_en": "Riobamba Museum and Cultural Center",
-        "nombres_alternativos": [],
-        "tipo": "Historia y arqueología",
-        "direccion": (
-            "Calle Veloz, entre Juan Montalvo y Carabobo"
-        ),
-        "institucion": "GAD Provincial de Chimborazo",
-        "estado": "Funcionamiento no confirmado",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "observaciones": (
-            "Verificar funcionamiento y horarios actuales."
-        )
-    },
-    {
-        "id": "M002",
-        "qid": None,
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": "Museo del Tren del Hielo",
-        "nombre_en": "Ice Train Museum",
-        "nombres_alternativos": [
-            "Museo del Tren"
-        ],
-        "tipo": "Historia ferroviaria",
-        "direccion": (
-            "Estación del Tren de Riobamba, "
-            "calle Carabobo y avenida Daniel León Borja"
-        ),
-        "institucion": "Sistema ferroviario",
-        "estado": "Ya no funciona como museo",
-        "fuente_url": FUENTE_MUSEO_TREN,
-        "evidencia_estado": (
-            "Información aportada por el usuario: el espacio "
-            "ya no funciona como museo y actualmente se utiliza "
-            "para ventas artesanales. Según el testimonio, el "
-            "cambio está relacionado con el cese de operaciones "
-            "del tren y el fallecimiento del último hielero. "
-            "Esto no demuestra que el inmueble haya cerrado."
-        ),
-        "observaciones": (
-            "Estado basado en información de campo aportada "
-            "por el usuario. Se necesita una fuente pública "
-            "actualizada para documentar el cambio de uso."
-        )
-    },
-    {
-        "id": "M003",
-        "qid": None,
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": (
-            "Museo Arqueológico y Etnográfico "
-            "Paquita de Jaramillo"
-        ),
-        "nombre_en": (
-            "Paquita de Jaramillo Archaeological "
-            "and Ethnographic Museum"
-        ),
-        "nombres_alternativos": [
-            "Museo Antropológico y Etnográfico "
-            "Paquita de Jaramillo"
-        ],
-        "tipo": "Arqueología, antropología y etnografía",
-        "direccion": "Calle 10 de Agosto y Rocafuerte",
-        "institucion": (
-            "Casa de la Cultura Ecuatoriana, "
-            "Núcleo de Chimborazo"
-        ),
-        "estado": "Abierto o en funcionamiento",
-        "fuente_url": FUENTE_PAQUITA,
-        "evidencia_estado": (
-            "El usuario informa que el museo sigue activo "
-            "en la sede de la Casa de la Cultura Ecuatoriana, "
-            "Núcleo de Chimborazo."
-        ),
-        "observaciones": (
-            "Falta confirmar el QID propio del museo y "
-            "verificar los horarios actuales."
-        )
-    },
-    {
-        "id": "M004",
-        "qid": "Q136269032",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": "Museo de Arte Religioso de la Concepción",
-        "nombre_en": (
-            "Museum of Religious Art of the Conception"
-        ),
-        "nombres_alternativos": [
-            "Museo de las Madres Conceptas",
-            "Museo de la Concepción"
-        ],
-        "tipo": "Arte religioso",
-        "direccion": (
-            "Argentinos entre España y Juan Larrea"
-        ),
-        "institucion": "Convento de la Concepción",
-        "latitud": -1.6699540641772266,
-        "longitud": -78.64853967457869,
-        "fuente_coordenadas": (
-            "Ubicación aportada por el usuario desde Google Maps"
-        ),
-        "estado": "Funcionamiento no confirmado",
-        "fuente_url": FUENTE_CONCEPCION,
-        "observaciones": (
-            "Ficha identificada en Wikidata: Q136269032. "
-            "Nombre principal: Museo de Arte Religioso de la "
-            "Concepción. También conocido como Museo de las "
-            "Madres Conceptas. La atención actual debe verificarse."
-        )
-    },
-    {
-        "id": "M005",
-        "qid": "Q142331166",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": (
-            "Museo de Ciencias Naturales y Arqueología "
-            "del Colegio Pedro Vicente Maldonado"
-        ),
-        "nombre_en": "Pedro Vicente Maldonado School Museum",
-        "nombres_alternativos": [
-            "Museo del Colegio Pedro Vicente Maldonado",
-            "Museo de Ciencias Naturales y Arqueología "
-            "Pedro Vicente Maldonado"
-        ],
-        "tipo": "Ciencias naturales y arqueología",
-        "direccion": (
-            "Primera Constituyente 24-50, "
-            "entre Larrea y España"
-        ),
-        "institucion": "Colegio Pedro Vicente Maldonado",
-        "latitud": -1.6715246590837836,
-        "longitud": -78.65019698920642,
-        "fuente_coordenadas": (
-            "Coordenadas compartidas por el usuario "
-            "y datos de la ficha geográfica"
-        ),
-        "estado": "Funcionamiento no confirmado",
-        "fuente_url": FUENTE_PEDRO_VICENTE,
-        "evidencia_estado": (
-            "No se ha confirmado públicamente un cierre "
-            "definitivo. La información sobre el local de "
-            "ventas artesanales corresponde al Museo del "
-            "Tren del Hielo, no a este museo."
-        ),
-        "observaciones": (
-            "Entidad de Wikidata: Q142331166. El museo "
-            "pertenece al Colegio Pedro Vicente Maldonado. "
-            "La existencia de la entidad y sus coordenadas "
-            "no demuestran que esté abierto al público."
-        )
-    },
-    {
-        "id": "M006",
-        "qid": "Q142330358",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": "Casa Museo de la Ciudad",
-        "nombre_en": "City House Museum",
-        "nombres_alternativos": [],
-        "tipo": "Arte e historia",
-        "direccion": (
-            "Primera Constituyente y Eugenio Espejo"
-        ),
-        "institucion": "GAD Municipal de Riobamba",
-        "estado": "Funcionamiento no confirmado",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "observaciones": (
-            "Verificar horarios y atención al público."
-        )
-    },
-    {
-        "id": "M007",
-        "qid": "Q142329942",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": "Museo de Piedra de Riobamba",
-        "nombre_en": "Stone Museum",
-        "nombres_alternativos": [],
-        "tipo": "Patrimonio histórico",
-        "direccion": (
-            "Junto a la Catedral, calles Orozco y 5 de Junio"
-        ),
-        "institucion": "Administración actual por confirmar",
-        "estado": "Funcionamiento no confirmado",
-        "estado_reportado": "Cerrado permanentemente",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "observaciones": (
-            "Una fuente turística lo reporta como cerrado "
-            "permanentemente. La vigencia de esa información "
-            "está pendiente de comprobación. No se confirma "
-            "el cierre definitivo."
-        )
-    },
-    {
-        "id": "M008",
-        "qid": "Q142329841",
-        "canton": "Riobamba",
-        "parroquia": None,
-        "nombre": (
-            "Museo Militar de la Caballería Blindada "
-            "N.º 11 Galápagos"
-        ),
-        "nombre_en": (
-            "Galapagos 11th Armored Cavalry Military Museum"
-        ),
-        "nombres_alternativos": [],
-        "tipo": "Historia militar",
-        "direccion": "Avenida de los Héroes de Tapi 3656",
-        "institucion": (
-            "Grupo de Caballería Blindada N.º 11 Galápagos"
-        ),
-        "estado": "Funcionamiento no confirmado",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "observaciones": (
-            "La información turística indica atención "
-            "mediante llamada previa. Confirmar disponibilidad."
-        )
-    },
-    {
-        "id": "M009",
-        "qid": "Q142329474",
-        "canton": "Riobamba",
-        "parroquia": "Punín",
-        "nombre": "Museo Paleontológico de Punín",
-        "nombre_en": "Punin Paleontological Museum",
-        "nombres_alternativos": [],
-        "tipo": "Paleontología y arqueología",
-        "direccion": "Centro de la parroquia Punín",
-        "institucion": "Administración actual por confirmar",
-        "estado": "Funcionamiento no confirmado",
-        "fuente_url": FUENTE_RIOBAMBA,
-        "observaciones": (
-            "Ubicado en la parroquia Punín, cantón Riobamba, "
-            "provincia de Chimborazo. Verificar horarios "
-            "y atención al público."
-        )
-    }
-]
-
-
 def normalizar(texto):
-    """
-    Convierte un texto a minúsculas, sin tildes
-    y sin signos especiales.
-    """
+    """Normaliza texto para comparaciones."""
 
     if texto is None:
         return ""
@@ -330,31 +59,42 @@ def normalizar(texto):
     return texto.strip()
 
 
-def obtener_nombres_comparables(museo):
-    """
-    Devuelve el nombre principal y los nombres alternativos
-    normalizados de un museo.
-    """
+def valor_texto(valor):
+    """Convierte valores vacíos o nulos en None."""
 
-    nombres = [museo.get("nombre", "")]
+    if valor is None:
+        return None
 
-    alternativos = museo.get("nombres_alternativos", [])
+    valor = str(valor).strip()
 
-    if isinstance(alternativos, str):
-        alternativos = [alternativos]
+    if not valor or valor.lower() in {
+        "nan", "none", "null", "na"
+    }:
+        return None
 
-    if isinstance(alternativos, (list, tuple, set)):
-        nombres.extend(alternativos)
+    return valor
 
-    return {
-        normalizar(nombre)
-        for nombre in nombres
-        if normalizar(nombre)
-    }
+
+def valor_numero(valor):
+    """Convierte un valor a número cuando es válido."""
+
+    if valor is None or str(valor).strip() == "":
+        return None
+
+    try:
+        numero = float(valor)
+
+        if pd.isna(numero):
+            return None
+
+        return numero
+
+    except (ValueError, TypeError):
+        return None
 
 
 def coordenadas_validas(latitud, longitud):
-    """Comprueba que ambas coordenadas sean válidas."""
+    """Comprueba que las coordenadas sean válidas."""
 
     if latitud is None or longitud is None:
         return False
@@ -371,16 +111,139 @@ def coordenadas_validas(latitud, longitud):
     )
 
 
-def crear_museos_referencia():
-    """Construye los registros locales del inventario."""
+def obtener_nombres_comparables(museo):
+    """Devuelve nombres principales y alternativos."""
+
+    nombres = [
+        museo.get("nombre"),
+        museo.get("nombre_es"),
+        museo.get("nombre_en")
+    ]
+
+    alternativos = museo.get("nombres_alternativos", [])
+
+    if isinstance(alternativos, str):
+        alternativos = [
+            nombre.strip()
+            for nombre in alternativos.split("|")
+            if nombre.strip()
+        ]
+
+    if isinstance(alternativos, (list, tuple, set)):
+        nombres.extend(alternativos)
+
+    return {
+        normalizar(nombre)
+        for nombre in nombres
+        if normalizar(nombre)
+    }
+
+
+def cargar_museos_csv():
+    """
+    Carga el inventario principal desde el CSV.
+
+    No depende de Wikidata para recuperar los registros locales.
+    """
+
+    if not RUTA_CSV.exists():
+        raise FileNotFoundError(
+            f"No se encontró el inventario: {RUTA_CSV}"
+        )
+
+    df = pd.read_csv(
+        RUTA_CSV,
+        encoding="utf-8-sig",
+        dtype=str,
+        keep_default_na=False
+    )
+
+    df.columns = [
+        str(columna).strip().lower()
+        for columna in df.columns
+    ]
+
+    # Compatibilidad con nombres de columnas anteriores.
+    alias = {
+        "url": "url_fuente",
+        "fuente_url": "url_fuente",
+        "estado": "estado_verificacion",
+        "tipo": "categoria",
+        "tipo_museo": "categoria",
+        "institucion_relacionada": "institucion"
+    }
+
+    for original, nuevo in alias.items():
+        if original in df.columns and nuevo not in df.columns:
+            df.rename(columns={original: nuevo}, inplace=True)
+
+    columnas_minimas = {
+        "nombre",
+        "ciudad",
+        "provincia",
+        "categoria"
+    }
+
+    faltantes = columnas_minimas - set(df.columns)
+
+    if faltantes:
+        raise ValueError(
+            "Faltan columnas obligatorias en el CSV: "
+            + ", ".join(sorted(faltantes))
+        )
+
+    # Crear columnas opcionales si no existen.
+    opcionales = [
+        "id",
+        "nombre_en",
+        "nombres_alternativos",
+        "parroquia",
+        "fuente",
+        "url_fuente",
+        "estado_verificacion",
+        "estado_funcionamiento",
+        "estado_reportado",
+        "evidencia_estado",
+        "qid",
+        "direccion",
+        "latitud",
+        "longitud",
+        "institucion",
+        "descripcion",
+        "website",
+        "observaciones",
+        "fuente_coordenadas"
+    ]
+
+    for columna in opcionales:
+        if columna not in df.columns:
+            df[columna] = ""
 
     museos = []
 
-    for datos in DATOS_MUSEOS:
+    for indice, fila in df.iterrows():
 
-        qid = datos.get("qid")
-        latitud = datos.get("latitud")
-        longitud = datos.get("longitud")
+        nombre = valor_texto(fila.get("nombre"))
+
+        if not nombre:
+            logger.warning(
+                "Se omitió una fila sin nombre: %s",
+                indice + 2
+            )
+            continue
+
+        qid = valor_texto(fila.get("qid"))
+
+        if qid and not re.fullmatch(r"Q\d+", qid):
+            logger.warning(
+                "QID inválido en el museo %s: %s",
+                nombre,
+                qid
+            )
+            qid = None
+
+        latitud = valor_numero(fila.get("latitud"))
+        longitud = valor_numero(fila.get("longitud"))
 
         if not coordenadas_validas(latitud, longitud):
             latitud = None
@@ -389,72 +252,86 @@ def crear_museos_referencia():
         coordenadas = None
 
         if latitud is not None and longitud is not None:
-            coordenadas = f"Point({longitud} {latitud})"
+            coordenadas = (
+                f"Point({longitud} {latitud})"
+            )
+
+        nombres_alternativos = valor_texto(
+            fila.get("nombres_alternativos")
+        )
+
+        if nombres_alternativos:
+            nombres_alternativos = [
+                nombre.strip()
+                for nombre in re.split(
+                    r"[|;]",
+                    nombres_alternativos
+                )
+                if nombre.strip()
+            ]
+        else:
+            nombres_alternativos = []
+
+        estado_funcionamiento = valor_texto(
+            fila.get("estado_funcionamiento")
+        ) or "Funcionamiento no confirmado"
 
         museo = {
-            "id_museo": datos["id"],
+            "id_museo": valor_texto(fila.get("id")) or f"LOCAL-{indice + 1}",
             "qid": qid,
             "pais": "Ecuador",
-            "provincia": "Chimborazo",
-            "canton": datos["canton"],
-            "parroquia": datos.get("parroquia"),
-            "nombre": datos["nombre"],
-            "nombre_es": datos["nombre"],
-            "nombre_en": datos.get("nombre_en"),
-            "nombres_alternativos": list(
-                datos.get("nombres_alternativos", [])
-            ),
-            "descripcion_es": None,
+            "provincia": valor_texto(fila.get("provincia")),
+            "canton": valor_texto(fila.get("canton")) or valor_texto(fila.get("ciudad")),
+            "ciudad": valor_texto(fila.get("ciudad")),
+            "parroquia": valor_texto(fila.get("parroquia")),
+            "nombre": nombre,
+            "nombre_es": nombre,
+            "nombre_en": valor_texto(fila.get("nombre_en")),
+            "nombres_alternativos": nombres_alternativos,
+            "descripcion_es": valor_texto(fila.get("descripcion")),
             "descripcion_en": None,
-            "direccion": datos.get("direccion"),
+            "direccion": valor_texto(fila.get("direccion")),
             "latitud": latitud,
             "longitud": longitud,
             "coordenadas": coordenadas,
-            "fuente_coordenadas": datos.get(
-                "fuente_coordenadas"
+            "fuente_coordenadas": valor_texto(
+                fila.get("fuente_coordenadas")
             ),
-            "tipo_museo": datos.get("tipo"),
-            "institucion_relacionada": datos.get(
-                "institucion"
+            "tipo_museo": valor_texto(fila.get("categoria")),
+            "institucion": valor_texto(fila.get("institucion")),
+            "institucion_relacionada": valor_texto(
+                fila.get("institucion")
             ),
-            "website": None,
-            "web": None,
-            "fuente_url": datos.get(
-                "fuente_url",
-                FUENTE_RIOBAMBA
-            ),
-            "fuente_estado_url": datos.get(
-                "fuente_estado_url"
-            ),
+            "website": valor_texto(fila.get("website")),
+            "web": valor_texto(fila.get("website")),
+            "fuente": valor_texto(fila.get("fuente")),
+            "fuente_url": valor_texto(fila.get("url_fuente")),
+            "fuente_estado_url": None,
             "url_wikidata": (
                 f"https://www.wikidata.org/wiki/{qid}"
-                if qid
-                else None
+                if qid else None
             ),
             "estado_verificacion": (
-                "Identificado en Wikidata"
-                if qid
-                else "Pendiente de identificación en Wikidata"
+                valor_texto(fila.get("estado_verificacion"))
+                or (
+                    "Identificado en Wikidata"
+                    if qid
+                    else "Pendiente de verificación"
+                )
             ),
             "estado_identificacion": (
-                "Con QID"
-                if qid
-                else "Sin QID confirmado"
+                "Con QID" if qid else "Sin QID confirmado"
             ),
-            "estado_funcionamiento": datos.get(
-                "estado",
-                "Funcionamiento no confirmado"
+            "estado_funcionamiento": estado_funcionamiento,
+            "estado_reportado": valor_texto(
+                fila.get("estado_reportado")
             ),
-            "estado_reportado": datos.get(
-                "estado_reportado"
+            "evidencia_estado": valor_texto(
+                fila.get("evidencia_estado")
             ),
-            "evidencia_estado": datos.get(
-                "evidencia_estado"
-            ),
-            "observaciones": datos.get(
-                "observaciones",
-                ""
-            ),
+            "observaciones": valor_texto(
+                fila.get("observaciones")
+            ) or "",
             "ultima_verificacion": None,
             "origen_dato": "Referencia local"
         }
@@ -464,27 +341,15 @@ def crear_museos_referencia():
     return museos
 
 
-MUSEOS_RIOBAMBA = crear_museos_referencia()
+def construir_consulta_museos(qids=None):
+    """Construye la consulta SPARQL para Ecuador y QID conocidos."""
 
+    qids = qids or []
 
-def construir_consulta_museos():
-    """
-    Construye una consulta que busca:
-
-    1. Museos clasificados como museos en Ecuador.
-    2. Todos los QID conocidos del inventario local.
-
-    Los QID conocidos se consultan aunque no tengan
-    todas las propiedades esperadas.
-    """
-
-    qids = sorted({
-        str(museo.get("qid")).strip()
-        for museo in DATOS_MUSEOS
-        if re.fullmatch(
-            r"Q\d+",
-            str(museo.get("qid") or "").strip()
-        )
+    qids_validos = sorted({
+        str(qid).strip()
+        for qid in qids
+        if re.fullmatch(r"Q\d+", str(qid).strip())
     })
 
     consulta_general = """
@@ -492,11 +357,11 @@ def construir_consulta_museos():
               wdt:P31/wdt:P279* wd:Q33506.
     """
 
-    if qids:
+    if qids_validos:
 
-        valores_qid = " ".join(
+        valores = " ".join(
             f"wd:{qid}"
-            for qid in qids
+            for qid in qids_validos
         )
 
         consulta_busqueda = f"""
@@ -505,17 +370,16 @@ def construir_consulta_museos():
             }}
             UNION
             {{
-                VALUES ?item {{ {valores_qid} }}
+                VALUES ?item {{ {valores} }}
             }}
         """
 
     else:
         consulta_busqueda = consulta_general
 
-    consulta = f"""
+    return f"""
     SELECT DISTINCT ?item ?itemLabel ?coord ?website
     WHERE {{
-
         {consulta_busqueda}
 
         OPTIONAL {{
@@ -533,19 +397,9 @@ def construir_consulta_museos():
     LIMIT 1000
     """
 
-    return consulta
-
-
-CONSULTA_MUSEOS = construir_consulta_museos()
-
 
 def extraer_coordenadas(valor):
-    """
-    Recibe una coordenada de Wikidata con formato:
-    Point(longitud latitud).
-
-    Devuelve una tupla (latitud, longitud).
-    """
+    """Extrae latitud y longitud de Point(longitud latitud)."""
 
     if not valor:
         return None, None
@@ -563,11 +417,8 @@ def extraer_coordenadas(valor):
     if not coincidencia:
         return None, None
 
-    try:
-        longitud = float(coincidencia.group(1))
-        latitud = float(coincidencia.group(2))
-    except (ValueError, TypeError):
-        return None, None
+    longitud = float(coincidencia.group(1))
+    latitud = float(coincidencia.group(2))
 
     if not coordenadas_validas(latitud, longitud):
         return None, None
@@ -575,20 +426,16 @@ def extraer_coordenadas(valor):
     return latitud, longitud
 
 
-def consultar_wikidata():
-    """
-    Consulta museos de Ecuador y los QID conocidos
-    del inventario local.
+def consultar_wikidata(qids=None):
+    """Consulta Wikidata y devuelve registros externos."""
 
-    Agrupa los resultados por QID para evitar duplicados.
-    No representa un inventario completo de museos.
-    """
+    consulta = construir_consulta_museos(qids)
 
     try:
         respuesta = requests.get(
             ENDPOINT,
             params={
-                "query": CONSULTA_MUSEOS,
+                "query": consulta,
                 "format": "json"
             },
             headers=HEADERS,
@@ -597,10 +444,9 @@ def consultar_wikidata():
 
         respuesta.raise_for_status()
 
-        datos = respuesta.json()
-
         resultados = (
-            datos.get("results", {})
+            respuesta.json()
+            .get("results", {})
             .get("bindings", [])
         )
 
@@ -608,15 +454,9 @@ def consultar_wikidata():
 
         for resultado in resultados:
 
-            item_url = (
-                resultado.get("item", {})
-                .get("value", "")
-            )
-
-            nombre = (
-                resultado.get("itemLabel", {})
-                .get("value", "")
-            )
+            item_url = resultado.get(
+                "item", {}
+            ).get("value", "")
 
             if not item_url:
                 continue
@@ -626,28 +466,31 @@ def consultar_wikidata():
             if not re.fullmatch(r"Q\d+", qid):
                 continue
 
-            coordenadas = (
-                resultado.get("coord", {})
-                .get("value")
-            )
+            nombre = resultado.get(
+                "itemLabel", {}
+            ).get("value", "")
+
+            coordenada_original = resultado.get(
+                "coord", {}
+            ).get("value")
 
             latitud, longitud = extraer_coordenadas(
-                coordenadas
+                coordenada_original
             )
 
-            website = (
-                resultado.get("website", {})
-                .get("value")
-            )
+            website = resultado.get(
+                "website", {}
+            ).get("value")
 
             if qid not in museos_wikidata:
 
-                museo = {
+                museos_wikidata[qid] = {
                     "id_museo": qid,
                     "qid": qid,
                     "pais": "Ecuador",
                     "provincia": None,
                     "canton": None,
+                    "ciudad": None,
                     "parroquia": None,
                     "nombre": nombre or qid,
                     "nombre_es": nombre or qid,
@@ -656,141 +499,92 @@ def consultar_wikidata():
                     "descripcion_es": None,
                     "descripcion_en": None,
                     "direccion": None,
-                    "latitud": None,
-                    "longitud": None,
-                    "coordenadas": None,
+                    "latitud": latitud,
+                    "longitud": longitud,
+                    "coordenadas": coordenada_original,
                     "fuente_coordenadas": "Wikidata",
                     "tipo_museo": "Museo",
+                    "institucion": None,
                     "institucion_relacionada": None,
-                    "website": None,
-                    "web": None,
+                    "website": website,
+                    "web": website,
+                    "fuente": "Wikidata",
                     "fuente_url": item_url,
                     "fuente_estado_url": None,
                     "url_wikidata": item_url,
-                    "estado_verificacion": (
-                        "Registro encontrado en Wikidata"
-                    ),
+                    "estado_verificacion": "Registro encontrado en Wikidata",
                     "estado_identificacion": "Con QID",
-                    "estado_funcionamiento": (
-                        "Funcionamiento no confirmado"
-                    ),
+                    "estado_funcionamiento": "Funcionamiento no confirmado",
                     "estado_reportado": None,
                     "evidencia_estado": None,
                     "observaciones": (
-                        "El registro de Wikidata no confirma "
-                        "el funcionamiento actual del museo."
+                        "Registro externo de Wikidata. "
+                        "No confirma el funcionamiento actual."
                     ),
                     "ultima_verificacion": None,
                     "origen_dato": "Wikidata"
                 }
 
-                museos_wikidata[qid] = museo
+            else:
+                museo = museos_wikidata[qid]
 
-            museo = museos_wikidata[qid]
+                if latitud is not None and museo["latitud"] is None:
+                    museo["latitud"] = latitud
+                    museo["longitud"] = longitud
+                    museo["coordenadas"] = coordenada_original
 
-            # Completar el nombre cuando esté disponible.
-            if nombre and (
-                not museo.get("nombre")
-                or museo["nombre"] == qid
-            ):
-                museo["nombre"] = nombre
-                museo["nombre_es"] = nombre
+                if website and not museo["website"]:
+                    museo["website"] = website
+                    museo["web"] = website
 
-            # Recuperar coordenadas sin perder las anteriores.
-            if (
-                latitud is not None
-                and longitud is not None
-                and museo.get("latitud") is None
-            ):
-                museo["latitud"] = latitud
-                museo["longitud"] = longitud
-                museo["coordenadas"] = coordenadas
-
-            # Recuperar la página web si existe.
-            if website and not museo.get("website"):
-                museo["website"] = website
-                museo["web"] = website
-
-        resultado_final = list(
-            museos_wikidata.values()
-        )
-
-        logger.info(
-            "Registros recuperados de Wikidata: %s",
-            len(resultado_final)
-        )
-
-        return resultado_final
-
-    except requests.exceptions.Timeout:
-
-        logger.error(
-            "La consulta a Wikidata superó el tiempo de espera."
-        )
-
-    except requests.exceptions.HTTPError as error:
-
-        logger.error(
-            "Error HTTP de Wikidata: %s",
-            error
-        )
+        return list(museos_wikidata.values())
 
     except requests.exceptions.RequestException as error:
-
-        logger.error(
-            "Error de conexión con Wikidata: %s",
-            error
-        )
+        logger.error("No se pudo consultar Wikidata: %s", error)
 
     except (ValueError, KeyError, TypeError) as error:
-
-        logger.error(
-            "Error procesando la respuesta de Wikidata: %s",
-            error
-        )
+        logger.error("Error procesando Wikidata: %s", error)
 
     return []
 
 
 def obtener_datos_investigacion():
     """
-    Combina el inventario local con Wikidata.
+    Carga el CSV y consulta Wikidata.
 
-    Recupera coordenadas y páginas web de los registros
-    que comparten un QID.
-
-    No asigna QID automáticamente por coincidencia de nombres.
+    Los registros locales nunca dependen de que Wikidata responda.
     """
 
-    referencias = deepcopy(MUSEOS_RIOBAMBA)
+    referencias = cargar_museos_csv()
 
-    wikidata = consultar_wikidata()
+    qids = [
+        museo["qid"]
+        for museo in referencias
+        if museo.get("qid")
+    ]
+
+    wikidata = consultar_wikidata(qids)
 
     registros_por_qid = {
-        str(museo.get("qid")).strip(): museo
+        museo["qid"]: museo
         for museo in wikidata
         if museo.get("qid")
     }
 
-    qids_referencia = set()
+    qids_locales = set(qids)
 
     for referencia in referencias:
 
-        qid = str(
-            referencia.get("qid") or ""
-        ).strip()
+        qid = referencia.get("qid")
 
         if not qid:
             continue
-
-        qids_referencia.add(qid)
 
         registro_wd = registros_por_qid.get(qid)
 
         if not registro_wd:
             continue
 
-        # Completar coordenadas solamente si faltan localmente.
         if (
             referencia.get("latitud") is None
             and referencia.get("longitud") is None
@@ -801,57 +595,31 @@ def obtener_datos_investigacion():
         ):
             referencia["latitud"] = registro_wd["latitud"]
             referencia["longitud"] = registro_wd["longitud"]
-            referencia["coordenadas"] = (
-                registro_wd.get("coordenadas")
-            )
+            referencia["coordenadas"] = registro_wd["coordenadas"]
             referencia["fuente_coordenadas"] = "Wikidata"
 
-        # Completar la representación de coordenadas.
-        if (
-            not referencia.get("coordenadas")
-            and coordenadas_validas(
-                referencia.get("latitud"),
-                referencia.get("longitud")
-            )
-        ):
-            referencia["coordenadas"] = (
-                f"Point({referencia['longitud']} "
-                f"{referencia['latitud']})"
-            )
-
-        # Recuperar página web.
         if not referencia.get("website"):
-            referencia["website"] = (
-                registro_wd.get("website")
-            )
+            referencia["website"] = registro_wd.get("website")
+            referencia["web"] = registro_wd.get("website")
 
-        if not referencia.get("web"):
-            referencia["web"] = (
-                registro_wd.get("web")
-            )
+        if not referencia.get("url_wikidata"):
+            referencia["url_wikidata"] = registro_wd.get("url_wikidata")
 
-    # Evitar duplicados por QID.
-    wikidata_filtrado = [
+    # Los museos ya presentes en el CSV no se vuelven a agregar.
+    wikidata_adicional = [
         museo
         for museo in wikidata
-        if str(museo.get("qid") or "").strip()
-        not in qids_referencia
+        if museo["qid"] not in qids_locales
     ]
 
     return {
         "referencias": referencias,
-        "wikidata": wikidata_filtrado
+        "wikidata": wikidata_adicional
     }
 
 
 def obtener_museos(datos=None):
-    """
-    Devuelve el inventario local y los registros adicionales
-    encontrados en Wikidata.
-
-    Puede recibir datos ya consultados para evitar
-    repetir la solicitud.
-    """
+    """Devuelve el inventario local y los registros externos adicionales."""
 
     if datos is None:
         datos = obtener_datos_investigacion()
@@ -859,15 +627,11 @@ def obtener_museos(datos=None):
     referencias = datos.get("referencias", [])
     wikidata = datos.get("wikidata", [])
 
-    return referencias + wikidata
+    return deepcopy(referencias + wikidata)
 
 
 def obtener_estadisticas(datos=None):
-    """
-    Calcula estadísticas del inventario.
-
-    Los datos faltantes no se interpretan como cierres.
-    """
+    """Calcula estadísticas del inventario."""
 
     if datos is None:
         datos = obtener_datos_investigacion()
@@ -876,6 +640,10 @@ def obtener_estadisticas(datos=None):
     wikidata = datos.get("wikidata", [])
 
     todos = referencias + wikidata
+
+    identificados = sum(
+        1 for museo in referencias if museo.get("qid")
+    )
 
     con_coordenadas = sum(
         1
@@ -886,7 +654,7 @@ def obtener_estadisticas(datos=None):
         )
     )
 
-    con_pagina_web = sum(
+    con_website = sum(
         1
         for museo in todos
         if museo.get("website") or museo.get("web")
@@ -895,31 +663,21 @@ def obtener_estadisticas(datos=None):
     estados = {}
 
     for museo in referencias:
-
         estado = museo.get(
             "estado_funcionamiento",
             "Funcionamiento no confirmado"
         )
-
         estados[estado] = estados.get(estado, 0) + 1
-
-    identificados = sum(
-        1
-        for museo in referencias
-        if museo.get("qid")
-    )
 
     return {
         "total": len(todos),
         "referencias_riobamba": len(referencias),
         "registros_wikidata": len(wikidata),
         "museos_con_qid": identificados,
-        "museos_pendientes_qid": (
-            len(referencias) - identificados
-        ),
+        "museos_pendientes_qid": len(referencias) - identificados,
         "con_coordenadas": con_coordenadas,
         "sin_coordenadas": len(todos) - con_coordenadas,
-        "con_pagina_web": con_pagina_web,
-        "sin_pagina_web": len(todos) - con_pagina_web,
+        "con_pagina_web": con_website,
+        "sin_pagina_web": len(todos) - con_website,
         "estados_funcionamiento": estados
     }
