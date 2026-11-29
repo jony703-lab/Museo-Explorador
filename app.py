@@ -1,140 +1,298 @@
+
 import streamlit as st
 import pandas as pd
-import re
 
 from modules.wikidata import obtener_museos
 
+
+# =====================================================
+# CONFIGURACION DE LA PAGINA
+# =====================================================
+
 st.set_page_config(
-    page_title="Museo Detective Ecuador",
-    page_icon="",
+    page_title="Museo Explorador Ecuador",
+    page_icon="🏛️",
     layout="wide"
 )
 
-st.title(" MUSEO DETECTIVE  Ehiihouio CUADOR")
-st.subheader("Descubrimos lo que los datos todavía no cuentan")
+st.title("🏛️ MUSEO EXPLORADOR ECUADOR")
+
+st.subheader(
+    "Descubrimos, investigamos y conectamos "
+    "el patrimonio cultural mediante inteligencia artificial."
+)
 
 st.write(
-    "Una plataforma inteligente para explorar, "
-    "investigar y conocer los museos científicos "
-    "y planetarios del Ecuador."
+    "Plataforma de exploracion de museos del Ecuador, "
+    "con especial atencion a los museos de Riobamba."
 )
 
 st.divider()
 
+
+# =====================================================
+# PESTAÑAS
+# =====================================================
+
 explorador, detective, asistente = st.tabs([
-    " Explorador",
-    " Detective de datos",
-    " Museo AI"
+    "🗺️ Explorador",
+    "🔎 Detective de datos",
+    "🤖 Museo AI"
 ])
 
-# EXPLORADOR
+
+# =====================================================
+# PESTAÑA 1: EXPLORADOR
+# =====================================================
+
 with explorador:
 
-    st.header(" Explora los museos de Ecuador")
+    st.header("🗺️ Explora los museos")
 
-    if st.button(" Investigar Wikidata"):
+    st.write(
+        "Consulta los registros iniciales de Riobamba "
+        "y los museos encontrados en Wikidata."
+    )
 
-        try:
-            with st.spinner("Consultando Wikidata..."):
+    if st.button("🔍 Investigar museos", type="primary"):
+
+        with st.spinner("Consultando y organizando los datos..."):
+
+            try:
 
                 resultados = obtener_museos()
 
                 st.session_state["museos"] = resultados
 
-            st.success("¡Investigación completada!")
+                st.success("Investigacion completada.")
 
-        except Exception as error:
-            st.error(f"Error al consultar Wikidata: {error}")
+            except Exception as error:
 
-    if "museos" in st.session_state:
+                st.error(f"Error: {error}")
+
+    if "museos" not in st.session_state:
+
+        st.info(
+            "Presiona 'Investigar museos' para cargar "
+            "la base de datos."
+        )
+
+    else:
 
         museos = st.session_state["museos"]
 
-        st.metric("Museos encontrados", len(museos))
+        df = pd.DataFrame(museos)
 
-        if museos:
+        total = len(df)
 
-            df = pd.DataFrame(museos)
+        coordenadas_validas = df[
+            df["latitud"].notna() &
+            df["longitud"].notna()
+        ]
 
-            st.subheader("Resultados de investigación")
+        st.metric("Museos registrados", total)
 
-            st.dataframe(
-                df,
-                use_container_width=True
-            )
+        col1, col2, col3 = st.columns(3)
 
-            # CONSTRUIR MAPA
-            ubicaciones = []
+        col1.metric(
+            "Con coordenadas",
+            len(coordenadas_validas)
+        )
 
-            for museo in museos:
+        col2.metric(
+            "Sin coordenadas",
+            total - len(coordenadas_validas)
+        )
 
-                coordenadas = museo.get("coordenadas")
+        col3.metric(
+            "Registros de Riobamba",
+            len(df[df["canton"] == "Riobamba"])
+        )
 
-                if coordenadas:
+        st.divider()
 
-                    match = re.search(
-                        r"Point\(([-\d.]+)\s+([-\d.]+)\)",
-                        coordenadas
-                    )
+        st.subheader("📋 Fichas de los museos")
 
-                    if match:
+        columnas = [
+            "id_museo",
+            "pais",
+            "provincia",
+            "canton",
+            "parroquia",
+            "nombre_es",
+            "nombre_en",
+            "descripcion_es",
+            "descripcion_en",
+            "direccion",
+            "latitud",
+            "longitud",
+            "tipo_museo",
+            "estado_verificacion",
+            "fuente_url",
+            "origen_dato"
+        ]
 
-                        longitud = float(match.group(1))
-                        latitud = float(match.group(2))
+        columnas_disponibles = [
+            c for c in columnas if c in df.columns
+        ]
 
-                        ubicaciones.append({
-                            "lat": latitud,
-                            "lon": longitud
-                        })
+        st.dataframe(
+            df[columnas_disponibles],
+            use_container_width=True,
+            hide_index=True
+        )
 
-            if ubicaciones:
+        # DESCARGA CSV
 
-                st.subheader(" Mapa de museos")
+        csv = df.to_csv(
+            index=False,
+            encoding="utf-8-sig"
+        )
 
-                mapa = pd.DataFrame(ubicaciones)
+        st.download_button(
+            "⬇️ Descargar base de datos CSV",
+            data=csv,
+            file_name="museos_ecuador.csv",
+            mime="text/csv"
+        )
 
-                st.map(
-                    mapa,
-                    latitude="lat",
-                    longitude="lon"
-                )
+        # MAPA
 
-            else:
-                st.info("No hay coordenadas disponibles.")
+        st.divider()
+
+        st.subheader("📍 Ubicacion de los museos")
+
+        if not coordenadas_validas.empty:
+
+            mapa = coordenadas_validas[
+                ["latitud", "longitud"]
+            ].copy()
+
+            mapa.columns = ["lat", "lon"]
+
+            st.map(mapa)
 
         else:
-            st.warning("No se encontraron registros.")
 
-# DETECTIVE
+            st.warning(
+                "Todavia no existen coordenadas verificadas "
+                "para mostrar los museos en el mapa."
+            )
+
+
+# =====================================================
+# PESTAÑA 2: DETECTIVE DE DATOS
+# =====================================================
+
 with detective:
 
-    st.header(" Detective de datos")
+    st.header("🔎 Detective de datos")
 
     st.write(
-        "Aquí identificaremos registros incompletos, "
-        "coordenadas ausentes y posibles contradicciones."
+        "Identificamos informacion faltante en las fichas "
+        "de los museos."
     )
 
-    st.info("Detector de anomalías en desarrollo.")
+    if "museos" not in st.session_state:
 
-# ASISTENTE VIRTUAL
+        st.info(
+            "Primero debes investigar los museos "
+            "en la pestaña Explorador."
+        )
+
+    else:
+
+        df = pd.DataFrame(st.session_state["museos"])
+
+        campos_revisar = [
+            "nombre_es",
+            "descripcion_es",
+            "direccion",
+            "latitud",
+            "longitud",
+            "tipo_museo"
+        ]
+
+        for campo in campos_revisar:
+
+            if campo not in df.columns:
+                df[campo] = None
+
+        faltantes = df[
+            campos_revisar
+        ].isna().sum()
+
+        st.subheader("Datos incompletos")
+
+        st.bar_chart(faltantes)
+
+        st.subheader("Museos que necesitan completar informacion")
+
+        incompletos = df[
+            df[campos_revisar].isna().any(axis=1)
+        ]
+
+        st.dataframe(
+            incompletos[
+                ["id_museo", "nombre_es"] + campos_revisar
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.metric(
+            "Museos con informacion pendiente",
+            len(incompletos)
+        )
+
+
+# =====================================================
+# PESTAÑA 3: ASISTENTE VIRTUAL
+# =====================================================
 
 with asistente:
-    st.header("Museo AI")
+
+    st.header("🤖 Museo AI")
+
     st.write(
-        "Tu asistente virtual especializado "
-        "en museos y ciencia del Ecuador."
+        "Asistente informativo para explorar "
+        "los museos registrados."
     )
 
+    if "historial" not in st.session_state:
+        st.session_state["historial"] = []
+
+    for mensaje in st.session_state["historial"]:
+
+        with st.chat_message(mensaje["rol"]):
+            st.write(mensaje["texto"])
+
     pregunta = st.chat_input(
-        "¿Qué deseas conocer sobre los museos?"
+        "Escribe el nombre de un museo o una categoria..."
     )
 
     if pregunta:
-        st.chat_message("user").write(pregunta)
 
-        st.chat_message("assistant").write(
-            "¡Hola! Soy Museo AI. "
-            "Estoy preparándome para investigar "
-            "y explicarte información de los museos."
+        st.session_state["historial"].append({
+            "rol": "user",
+            "texto": pregunta
+        })
+
+        respuesta = (
+            "Esta es una version inicial del asistente. "
+            "En la siguiente etapa conectaremos una red neuronal "
+            "para recomendar museos segun los intereses "
+            "del visitante."
         )
+
+        with st.chat_message("user"):
+            st.write(pregunta)
+
+        with st.chat_message("assistant"):
+            st.write(respuesta)
+
+        st.session_state["historial"].append({
+            "rol": "assistant",
+            "texto": respuesta
+        })
+
