@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 import pandas as pd
@@ -46,12 +47,7 @@ COLUMNAS_TEXTO = [
 
 
 def cargar_museos_referencia():
-    """
-    Carga el inventario principal desde el CSV.
-
-    El CSV es la fuente de verdad de los museos locales.
-    No se generan registros automáticamente desde Wikidata.
-    """
+    """Carga y valida el inventario principal desde el CSV."""
 
     if not RUTA_DATOS.exists():
         raise FileNotFoundError(
@@ -84,7 +80,6 @@ def cargar_museos_referencia():
         .str.lower()
     )
 
-    # Compatibilidad con versiones anteriores del CSV.
     equivalencias = {
         "url": "url_fuente",
         "estado": "estado_verificacion",
@@ -92,15 +87,11 @@ def cargar_museos_referencia():
         "institucion_relacionada": "institucion",
     }
 
-    for columna_antigua, columna_nueva in equivalencias.items():
-        if (
-            columna_antigua in df.columns
-            and columna_nueva not in df.columns
-        ):
-            df = df.rename(
-                columns={
-                    columna_antigua: columna_nueva
-                }
+    for antigua, nueva in equivalencias.items():
+        if antigua in df.columns and nueva not in df.columns:
+            df.rename(
+                columns={antigua: nueva},
+                inplace=True,
             )
 
     faltantes = [
@@ -115,12 +106,17 @@ def cargar_museos_referencia():
             + ", ".join(faltantes)
         )
 
-    # Crear columnas opcionales que todavía no existan.
-    for columna in COLUMNAS_TEXTO:
+    # Crear columnas opcionales.
+    columnas_opcionales = (
+        COLUMNAS_TEXTO
+        + ["latitud", "longitud"]
+    )
+
+    for columna in columnas_opcionales:
         if columna not in df.columns:
             df[columna] = ""
 
-    # Limpiar campos de texto.
+    # Limpiar texto.
     for columna in COLUMNAS_TEXTO:
         df[columna] = (
             df[columna]
@@ -129,14 +125,11 @@ def cargar_museos_referencia():
             .str.strip()
         )
 
-    # Normalizar valores vacíos.
-    df = df.replace(
-        {
-            "nan": "",
-            "None": "",
-            "NaN": "",
-        }
-    )
+    df = df.replace({
+        "nan": "",
+        "None": "",
+        "NaN": "",
+    })
 
     # Convertir coordenadas.
     for columna in ["latitud", "longitud"]:
@@ -145,18 +138,18 @@ def cargar_museos_referencia():
             errors="coerce",
         )
 
-    # Identificar coordenadas válidas.
+    # Validar coordenadas.
     df["tiene_coordenadas"] = (
-        df["latitud"].notna()
-        & df["longitud"].notna()
-        & df["latitud"].between(-90, 90)
+        df["latitud"].between(-90, 90)
         & df["longitud"].between(-180, 180)
     )
 
+    # Validar QID.
     df["tiene_qid"] = (
         df["qid"].str.fullmatch(r"Q\d+", na=False)
     )
 
+    # Validar URL.
     df["tiene_url"] = (
         df["url_fuente"].str.startswith(
             ("http://", "https://"),
@@ -164,23 +157,23 @@ def cargar_museos_referencia():
         )
     )
 
+    # Validar nombre.
     df["nombre_valido"] = (
         df["nombre"].str.strip().ne("")
     )
 
-    # Normalizar nombres alternativos.
+    # Separar nombres alternativos por ; o |.
     df["nombres_alternativos_lista"] = (
-        df["nombres_alternativos"]
-        .apply(
+        df["nombres_alternativos"].apply(
             lambda valor: [
                 nombre.strip()
-                for nombre in valor.split(";")
+                for nombre in valor.replace("|", ";").split(";")
                 if nombre.strip()
             ]
         )
     )
 
-    # Evitar identificadores repetidos.
+    # Comprobar identificadores duplicados.
     duplicados = df[
         df["id"].duplicated(keep=False)
     ]
@@ -198,9 +191,7 @@ def cargar_museos_referencia():
 
 
 def obtener_resumen_fuentes(df=None):
-    """
-    Calcula un resumen de los registros del inventario.
-    """
+    """Calcula estadísticas del inventario."""
 
     if df is None:
         df = cargar_museos_referencia()
